@@ -167,3 +167,14 @@ describe('compactForModel', () => {
     expect(compactForModel(ms, { window: 12_000, overhead: 100, calibration: 2 }).changed).toBe(true);
   });
 });
+
+describe('账本：已读过的文件', () => {
+  it('折叠后账本里列出读过的文件，提醒内容已被压缩', () => {
+    const r = compactForModel(convo(60, 3000), opts(6_000));
+    expect(r.folded).toBeGreaterThan(0);
+    const ledger = (r.messages[1]!.content[0] as { text: string }).text;
+    expect(ledger).toContain('已读过的文件');
+    expect(ledger).toContain('f0.ts');
+    expect(ledger).toContain('不要为了回忆而反复重读');
+  });
+});

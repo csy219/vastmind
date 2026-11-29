@@ -120,3 +120,18 @@ describe('runAgent', () => {
     expect(last.content[1]).toMatchObject({ type: 'tool_result', isError: true, content: expect.stringContaining('已中止') });
   });
 });
+
+describe('反复重读的提示', () => {
+  it('同一个文件读到第 3 次时，结果后面附上提示，前两次没有', async () => {
+    const model = new ScriptedModel([{ calls: [read] }, { calls: [read] }, { calls: [read] }, { text: '好' }]);
+    await go(model);
+    const lastResult = (n: number) => {
+      const m = model.requests[n]!.messages;
+      const last = m[m.length - 1]!.content[0] as { content: string };
+      return last.content;
+    };
+    expect(lastResult(1)).not.toContain('次读取');
+    expect(lastResult(2)).not.toContain('次读取');
+    expect(lastResult(3)).toContain('第 3 次读取 a.ts');
+  });
+});

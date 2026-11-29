@@ -89,3 +89,14 @@ describe('toToolSpecs / buildSystemPrompt', () => {
     expect(p).toContain('计划');
   });
 });
+
+describe('系统提示：压缩说明', () => {
+  it('告诉模型旧的工具输出会被压缩，要先把要点写进回复', () => {
+    const p = buildSystemPrompt({
+      workspaceRoot: '/p', hasGit: false, platform: 'linux', mode: 'default',
+      instructions: { sources: [], text: '', warnings: [] },
+    });
+    expect(p).toContain('压缩');
+    expect(p).toContain('重读');
+  });
+});

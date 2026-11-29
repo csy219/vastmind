@@ -93,6 +93,7 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
   };
   const usage: Usage = { ...(o.initialUsage ?? { inputTokens: 0, outputTokens: 0 }) };
   const changed = new Set<string>(o.initialGate?.changed ?? []);
+  const readCounts = new Map<string, number>(); // 同一个文件被读了几次：压缩后反复重读是最常见的空转
   const checks: CheckRecord[] = [];
 
   let seq = 0;        // 每次工具调用递增，用来比较「改动」和「检查」的先后
@@ -242,6 +243,18 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
           if (r.ok) lastPass = seq;
         }
         if (c.name === 'todo' && r.ok) emit({ type: 'todo_updated', items: (input?.items ?? []) as TodoItem[] });
+        if (c.name === 'read' && r.ok && path) {
+          const n = (readCounts.get(path) ?? 0) + 1;
+          readCounts.set(path, n);
+          if (n >= 3) {
+            r = {
+              ...r,
+              summary:
+                `${r.summary}\n\n（提示：这是第 ${n} 次读取 ${path}。如果是因为之前的内容被压缩了，` +
+                '请先把要点写进回复，再继续下一步，不要反复重读。）',
+            };
+          }
+        }
 
         emit({ type: 'tool_finished', id: c.id, name: c.name, result: r });
         results.push({ type: 'tool_result', toolUseId: c.id, content: r.summary, isError: !r.ok });

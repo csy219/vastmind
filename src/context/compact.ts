@@ -94,6 +94,7 @@ function buildLedger(folded: Message[]): Message {
 
   const said: string[] = [];
   const changed = new Set<string>();
+  const readFiles = new Set<string>();
   const failures: string[] = [];
   let lastCheck: string | undefined;
   let todo: string | undefined;
@@ -110,6 +111,7 @@ function buildLedger(folded: Message[]): Message {
         const input = inputs.get(b.toolUseId) ?? {};
         const path = typeof input.path === 'string' ? input.path : undefined;
         if (!b.isError && (name === 'write' || name === 'patch') && path) changed.add(path);
+        if (!b.isError && name === 'read' && path) readFiles.add(path);
         if (name === 'run') lastCheck = `${clip(String(input.command ?? ''), 120)} → ${gist(b.content)}`;
         if (name === 'todo' && !b.isError) todo = b.content;
         if (b.isError) failures.push(`${name}${path ? ' ' + path : ''}：${clip(gist(b.content), 200)}`);
@@ -122,6 +124,11 @@ function buildLedger(folded: Message[]): Message {
   ];
   if (said.length) parts.push('用户说过的话：\n' + said.map((s) => `  · ${s}`).join('\n'));
   if (changed.size) parts.push(`已修改的文件：${[...changed].join('、')}`);
+  if (readFiles.size) {
+    const list = [...readFiles];
+    const shown = list.slice(0, 40).join('、') + (list.length > 40 ? `……等共 ${list.length} 个` : '');
+    parts.push(`已读过的文件（内容已被压缩，需要细节时请重新读取，但不要为了回忆而反复重读）：${shown}`);
+  }
   if (lastCheck) parts.push(`较早的最近一次检查：${lastCheck}`);
   if (todo) parts.push(`当时的任务清单：\n${todo}`);
   if (failures.length) parts.push('失败的尝试（最近 5 条）：\n' + failures.slice(-5).map((f) => `  · ${f}`).join('\n'));
