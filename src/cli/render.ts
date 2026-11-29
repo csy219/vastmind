@@ -87,10 +87,10 @@ export function createRenderer(format: Format, out: Writer, err: Writer) {
     }
   };
 
-  const finalize = (o: RunOutcome): void => {
+  const finalize = (o: RunOutcome, extra: Record<string, unknown> = {}): void => {
     if (format !== 'json') return;
     const { messages: _messages, ...rest } = o;
-    out.write(JSON.stringify(rest, null, 2) + '\n');
+    out.write(JSON.stringify({ ...rest, ...extra }, null, 2) + '\n');
   };
 
   return { onEvent, finalize };

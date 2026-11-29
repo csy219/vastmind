@@ -56,7 +56,7 @@ export const searchTool = defineTool({
       }
     }
 
-    const lim = limitOutput(out.join('\n') || '（无匹配）', ctx.outputDir);
+    const lim = limitOutput(out.join('\n') || '（无匹配）', ctx.outputDir, undefined, ctx.redact);
     return { ok: true, status: 'ok', summary: lim.text, outputRef: lim.outputRef };
   },
 });

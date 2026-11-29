@@ -6,36 +6,96 @@ import { TOOLS } from '../tools/registry.js';
 import { resolveWorkspace } from '../workspace/resolve.js';
 import { makeApprover } from './approve.js';
 import { loadConfig } from './config.js';
-import { runCommand } from './run.js';
+import { resumeCommand, runCommand } from './run.js';
+import { diffCommand, sessionsCommand, undoCommand } from './session.js';
 
 const collect = (v: string, prev: string[]) => [...prev, v];
+const toInt = (v: string) => Number.parseInt(v, 10);
+
+interface RunFlags {
+  cwd: string;
+  outputFormat: string;
+  permissionMode?: string;
+  allow: string[];
+  deny: string[];
+  maxSteps?: number;
+  model?: string;
+  yes?: boolean;
+}
+
+const toOpts = (o: RunFlags) => ({
+  cwd: o.cwd,
+  outputFormat: o.outputFormat,
+  permissionMode: o.permissionMode,
+  allow: o.allow,
+  deny: o.deny,
+  maxSteps: o.maxSteps,
+  model: o.model,
+  yes: o.yes,
+});
 
 const program = new Command();
 program.name('vastmind').description('VastMind Coding Agent');
 
+function withRunOptions(cmd: Command): Command {
+  return cmd
+    .option('--cwd <dir>', '工作目录', process.cwd())
+    .option('--output-format <fmt>', 'text | json | stream-json', 'text')
+    .option('--permission-mode <mode>', 'default | acceptEdits | plan')
+    .option('--allow <rule>', '允许规则，可重复，如 "run(npm test:*)"', collect, [] as string[])
+    .option('--deny <rule>', '拒绝规则，可重复', collect, [] as string[])
+    .option('--max-steps <n>', '模型调用次数上限', toInt)
+    .option('--model <name>', '模型名')
+    .option('-y, --yes', '自动批准所有询问（内置拒绝清单仍然生效）');
+}
+
+withRunOptions(program.command('run').description('执行一次开发任务').argument('<task>', '任务描述')).action(
+  async (task: string, o: RunFlags) => {
+    process.exitCode = await runCommand(task, toOpts(o));
+  },
+);
+
+withRunOptions(
+  program
+    .command('resume')
+    .description('恢复一次被中断或未完成的会话')
+    .argument('<id>', '会话 ID')
+    .argument('[message]', '附加说明，默认「继续完成上一个任务」'),
+).action(async (id: string, message: string | undefined, o: RunFlags) => {
+  process.exitCode = await resumeCommand(id, message, toOpts(o));
+});
+
 program
-  .command('run')
-  .description('执行一次开发任务')
-  .argument('<task>', '任务描述')
+  .command('sessions')
+  .description('列出会话')
   .option('--cwd <dir>', '工作目录', process.cwd())
-  .option('--output-format <fmt>', 'text | json | stream-json', 'text')
-  .option('--permission-mode <mode>', 'default | acceptEdits | plan')
-  .option('--allow <rule>', '允许规则，可重复，如 "run(npm test:*)"', collect, [] as string[])
-  .option('--deny <rule>', '拒绝规则，可重复', collect, [] as string[])
-  .option('--max-steps <n>', '模型调用次数上限', (v: string) => Number.parseInt(v, 10))
-  .option('--model <name>', '模型名')
-  .option('-y, --yes', '自动批准所有询问（内置拒绝清单仍然生效）')
-  .action(async (task: string, o) => {
-    process.exitCode = await runCommand(task, {
-      cwd: o.cwd,
-      outputFormat: o.outputFormat,
-      permissionMode: o.permissionMode,
-      allow: o.allow,
-      deny: o.deny,
-      maxSteps: o.maxSteps,
-      model: o.model,
-      yes: o.yes,
-    });
+  .option('--all', '包含其他工作区的会话')
+  .option('--limit <n>', '最多列出多少条', toInt)
+  .option('--json', '以 JSON 输出')
+  .action(async (o) => {
+    process.exitCode = await sessionsCommand(o);
+  });
+
+program
+  .command('diff')
+  .description('查看一次会话的改动')
+  .argument('[id]', '会话 ID，默认最近一次')
+  .option('--cwd <dir>', '工作目录', process.cwd())
+  .option('--stat', '只看统计')
+  .action(async (id: string | undefined, o) => {
+    process.exitCode = await diffCommand(id, o);
+  });
+
+program
+  .command('undo')
+  .description('撤销一次会话的改动')
+  .argument('[id]', '会话 ID，默认最近一次')
+  .option('--cwd <dir>', '工作目录', process.cwd())
+  .option('--dry-run', '只列出会做什么，不修改')
+  .option('--force', '强制还原，忽略之后的手动修改')
+  .option('-y, --yes', '不再询问确认')
+  .action(async (id: string | undefined, o) => {
+    process.exitCode = await undoCommand(id, o);
   });
 
 program

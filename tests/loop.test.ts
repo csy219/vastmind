@@ -4,46 +4,8 @@ import { DEFAULT_POLICY, type PermissionPolicy } from '../src/core/permission.js
 import { runAgent, type RunOutcome } from '../src/core/loop.js';
 import type { AgentEvent } from '../src/core/events.js';
 import { ModelError } from '../src/model/openai.js';
-import type { ContentBlock, ModelClient, ModelEvent, ModelRequest } from '../src/model/types.js';
-import { makeSandbox, yes, type Sandbox } from './helpers.js';
-
-type Turn =
-  | { text?: string; calls?: Array<{ name: string; input: unknown }> }
-  | Error
-  | 'max_tokens';
-
-class ScriptedModel implements ModelClient {
-  requests: ModelRequest[] = [];
-  private i = 0;
-  constructor(private turns: Turn[]) {}
-
-  async *stream(req: ModelRequest): AsyncGenerator<ModelEvent> {
-    this.requests.push({ ...req, messages: JSON.parse(JSON.stringify(req.messages)) });
-    const t = this.turns[this.i++] ?? { text: '（脚本结束）' };
-    if (t instanceof Error) throw t;
-    if (t === 'max_tokens') {
-      yield {
-        type: 'message_done',
-        message: { role: 'assistant', content: [{ type: 'text', text: '半截' }] },
-        stopReason: 'max_tokens',
-      };
-      return;
-    }
-    const content: ContentBlock[] = [];
-    if (t.text) {
-      content.push({ type: 'text', text: t.text });
-      yield { type: 'text_delta', text: t.text };
-    }
-    (t.calls ?? []).forEach((c, k) =>
-      content.push({ type: 'tool_use', id: `c${this.i}-${k}`, name: c.name, input: c.input }),
-    );
-    yield {
-      type: 'message_done',
-      message: { role: 'assistant', content },
-      stopReason: t.calls?.length ? 'tool_use' : 'end_turn',
-    };
-  }
-}
+import type { ModelClient } from '../src/model/types.js';
+import { makeSandbox, ScriptedModel, yes, type Sandbox } from './helpers.js';
 
 const read = { name: 'read', input: { path: 'a.ts' } };
 const patch = { name: 'patch', input: { path: 'a.ts', oldText: 'x = 1', newText: 'x = 2' } };

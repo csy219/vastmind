@@ -71,6 +71,8 @@ export const runTool = defineTool({
         )
       : execa(args.command, { ...common, shell: true });
 
+    if (child.pid) ctx.onSpawn?.(child.pid); // 把进程号交给动作登记，恢复时用来核对旧进程是否还在
+
     let timedOut = false;
     let aborted = false;
     const timer = setTimeout(() => { timedOut = true; killTree(child.pid); }, args.timeoutMs);
@@ -81,7 +83,7 @@ export const runTool = defineTool({
     clearTimeout(timer);
     ctx.signal?.removeEventListener('abort', onAbort);
 
-    const lim = limitOutput(String(r.all ?? ''), ctx.outputDir);
+    const lim = limitOutput(String(r.all ?? ''), ctx.outputDir, undefined, ctx.redact);
     const code = typeof r.exitCode === 'number' ? r.exitCode : null;
     const status = timedOut ? 'timeout' : aborted ? 'error' : code === 0 ? 'ok' : 'error';
     const head = timedOut ? `超时（${args.timeoutMs}ms），已终止进程树` : aborted ? '已中止' : `exit=${code}`;

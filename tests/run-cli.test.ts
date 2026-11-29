@@ -3,7 +3,8 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { runCommand, type RunCliOptions } from '../src/cli/run.js';
+import { resumeCommand, runCommand, type RunCliOptions } from '../src/cli/run.js';
+import { sessionsCommand } from '../src/cli/session.js';
 import { makeSandbox, type Sandbox } from './helpers.js';
 
 const ev = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
@@ -74,6 +75,7 @@ const baseOpts = (): RunCliOptions => ({ cwd: sb.root, outputFormat: 'text', all
 const envFor = (url: string) => ({ VASTMIND_BASE_URL: url, VASTMIND_MODEL: 'm', VASTMIND_API_KEY: 'k-test' });
 
 async function run(responses: string[][], opts: Partial<RunCliOptions> = {}, env?: Record<string, string>) {
+  await srv?.close();
   srv = await startServer(responses);
   const code = await runCommand('把 x 改成 2', { ...baseOpts(), ...opts }, {
     env: env ?? envFor(srv.url),
@@ -139,6 +141,41 @@ describe('vastmind run（本地假接口，端到端）', () => {
     const r = await run([reply('x')], {}, envFor('http://example.com/v1'));
     expect(r.code).toBe(2);
     expect(r.err).toContain('https');
+  });
+
+  it('run 被步数限制拦住后，resume 接着做完；对话和步数都延续', async () => {
+    const first = await run([readCall, patchCall], { maxSteps: 2, yes: true });
+    expect(first.code).toBe(6); // blocked
+    const sid = /会话 (\S+)/.exec(first.err)![1]!;
+    expect(sb.text('a.ts')).toBe('const x = 2;\n'); // 补丁已经生效，但没有检查过
+
+    outBuf = [];
+    errBuf = [];
+    await srv?.close();
+    srv = await startServer([runCall, reply('已验证')]);
+    const home = path.join(sb.base, 'home');
+    const code = await resumeCommand(sid, '继续', { ...baseOpts(), maxSteps: 6, yes: true }, {
+      env: envFor(srv.url), home,
+      stdout: { write: (s) => outBuf.push(s) }, stderr: { write: (s) => errBuf.push(s) }, interactive: false,
+    });
+    expect(code).toBe(0);
+    const firstBody = JSON.stringify(srv.bodies[0]!.messages);
+    expect(firstBody).toContain('已修改 a.ts'); // 上一轮的工具结果被带了回来
+    expect(firstBody).toContain('继续');
+    expect(srv.bodies.length).toBe(2); // 先跑检查，再给出结论
+
+    const list: string[] = [];
+    await sessionsCommand({ cwd: sb.root }, { home, stdout: { write: (s) => list.push(s) } });
+    expect(list.join('')).toContain(sid);
+    expect(list.join('')).toContain('已完成');
+  });
+
+  it('收工后能查看 diff：开工前的未提交内容不算 Agent 的改动', async () => {
+    const r = await run([readCall, patchCall, runCall, reply('好')], { yes: true });
+    expect(r.code).toBe(0);
+    expect(r.err).toContain('改动统计');
+    expect(r.err).toContain('a.ts');
+    expect(r.err).toContain('vastmind undo');
   });
 
   it('项目配置里的 model 被忽略并警告，请求仍然发往环境变量指定的地址', async () => {

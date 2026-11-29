@@ -33,7 +33,7 @@ export const readTool = defineTool({
     if (start > lines.length) return fail(`起始行 ${start} 超出文件总行数 ${lines.length}`);
 
     const body = lines.slice(start - 1, end).map((l, i) => `${start + i}\t${l}`).join('\n');
-    const lim = limitOutput(body, ctx.outputDir);
+    const lim = limitOutput(body, ctx.outputDir, undefined, ctx.redact);
     return { ok: true, status: 'ok', summary: lim.text, outputRef: lim.outputRef };
   },
 });

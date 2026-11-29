@@ -40,7 +40,7 @@ export const gitTool = defineTool({
       },
     );
 
-    const lim = limitOutput(String(r.all ?? ''), ctx.outputDir);
+    const lim = limitOutput(String(r.all ?? ''), ctx.outputDir, undefined, ctx.redact);
     const code = typeof r.exitCode === 'number' ? r.exitCode : null;
     return {
       ok: code === 0,

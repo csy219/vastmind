@@ -29,7 +29,9 @@ export async function executeTool(
   if (decision.kind === 'ask' && !(await approve(decision.reason))) return denied('用户未批准');
 
   try {
-    return await tool.run(parsed.data, ctx);
+    const exec = () => tool.run(parsed.data, ctx);
+    // 写入类和命令类工具只在执行期间持有工作区锁，读和搜索不拿锁
+    return tool.sideEffect === 'none' || !ctx.lock ? await exec() : await ctx.lock.withLock(exec);
   } catch (e) {
     return { ok: false, status: 'error', summary: `工具异常：${e instanceof Error ? e.message : String(e)}` };
   }

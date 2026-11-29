@@ -2,6 +2,8 @@ import type { ContentBlock, Message, ModelClient, ModelEvent, Usage } from '../m
 import { toToolSpecs } from '../context/toolSpecs.js';
 import { TOOLS } from '../tools/registry.js';
 import type { ToolContext, ToolResult } from '../tools/types.js';
+import type { ActionHooks, FingerprintSource } from './actions.js';
+import { describeEffect, hashFile } from './effects.js';
 import type { AgentEvent, CheckRecord, RunStatus, TodoItem } from './events.js';
 import { executeTool, type Approver } from './execute.js';
 import type { PermissionPolicy } from './permission.js';
@@ -13,9 +15,19 @@ export interface LoopOptions {
   ctx: ToolContext;
   policy: PermissionPolicy;
   approve: Approver;
-  task: string;
-  maxSteps?: number; // 模型调用次数上限，默认 40
+  task: string;                 // 新任务；恢复时是「继续」的说明
+  maxSteps?: number;            // 模型调用次数上限，默认 40
   onEvent?: (e: AgentEvent) => void;
+  onMessage?: (m: Message) => void;
+  onStep?: (steps: number) => void;
+  // 恢复用
+  initialMessages?: Message[];
+  initialSteps?: number;
+  initialUsage?: Usage;
+  initialGate?: { changed: string[]; unverified: boolean };
+  // 持久化与验收
+  actions?: ActionHooks;
+  fingerprint?: FingerprintSource;
 }
 
 export interface RunOutcome {
@@ -31,6 +43,10 @@ export interface RunOutcome {
 type ToolUse = Extract<ContentBlock, { type: 'tool_use' }>;
 
 const MAX_NUDGES = 2;
+
+async function safe<T>(f: () => Promise<T> | undefined): Promise<T | undefined> {
+  try { return await f(); } catch { return undefined; }
+}
 
 // 修改前的检查与补全：patch 必须先读过，且自动带上读取时的哈希；覆盖已有文件同样必须先读。
 function prepare(name: string, input: unknown, tracker: ReadTracker): { input: unknown } | { error: string } {
@@ -53,19 +69,24 @@ function prepare(name: string, input: unknown, tracker: ReadTracker): { input: u
 export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
   const emit = o.onEvent ?? (() => {});
   const maxSteps = o.maxSteps ?? 40;
+  const root = o.ctx.workspaceRoot;
   const specs = toToolSpecs(TOOLS, o.policy.mode);
-  const tracker = new ReadTracker(o.ctx.workspaceRoot);
+  const tracker = new ReadTracker(root);
 
-  const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: o.task }] }];
-  const usage: Usage = { inputTokens: 0, outputTokens: 0 };
-  const changed = new Set<string>();
+  const messages: Message[] = o.initialMessages ? [...o.initialMessages] : [];
+  const push = (m: Message) => {
+    messages.push(m);
+    o.onMessage?.(m);
+  };
+  const usage: Usage = { ...(o.initialUsage ?? { inputTokens: 0, outputTokens: 0 }) };
+  const changed = new Set<string>(o.initialGate?.changed ?? []);
   const checks: CheckRecord[] = [];
 
   let seq = 0;        // 每次工具调用递增，用来比较「改动」和「检查」的先后
-  let lastChange = 0; // 最近一次成功修改文件的序号
+  let lastChange = o.initialGate?.unverified ? 1 : 0; // 恢复时有未验证的改动，就当作「改动晚于检查」
   let lastPass = 0;   // 最近一次成功检查的序号
   let nudges = 0;
-  let steps = 0;
+  let steps = o.initialSteps ?? 0;
   let lastText = '';
 
   const finish = (status: RunStatus, summary: string): RunOutcome => {
@@ -74,12 +95,14 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
     return out;
   };
 
-  emit({ type: 'run_started', workspaceRoot: o.ctx.workspaceRoot, mode: o.policy.mode });
+  push({ role: 'user', content: [{ type: 'text', text: o.task }] });
+  emit({ type: 'run_started', workspaceRoot: root, mode: o.policy.mode });
 
   for (;;) {
     if (o.ctx.signal?.aborted) return finish('aborted', '已中止');
     if (steps >= maxSteps) return finish('blocked', `达到步数上限 ${maxSteps}，已完成的改动保留在工作区`);
     steps++;
+    o.onStep?.(steps);
 
     let done: Extract<ModelEvent, { type: 'message_done' }> | undefined;
     try {
@@ -95,7 +118,7 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
     }
     if (!done) return finish('error', '模型没有返回完整消息');
 
-    messages.push(done.message);
+    push(done.message);
     if (done.usage) {
       usage.inputTokens += done.usage.inputTokens;
       usage.outputTokens += done.usage.outputTokens;
@@ -116,10 +139,41 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
         emit({ type: 'tool_started', id: c.id, name: c.name, input: c.input });
 
         const prep = prepare(c.name, c.input, tracker);
-        const r: ToolResult =
-          'error' in prep
-            ? { ok: false, status: 'error', summary: prep.error }
-            : await executeTool(c.name, prep.input, o.ctx, o.approve, o.policy);
+        let r: ToolResult;
+        if ('error' in prep) {
+          r = { ok: false, status: 'error', summary: prep.error };
+        } else {
+          const eff = describeEffect(c.name, prep.input, root);
+          // 1) 先登记意图：进程在这之后任何一刻死掉，恢复时都能看到这条 running 记录
+          const actionId = o.actions?.start({
+            callId: c.id, tool: c.name, input: prep.input, preHash: eff.pre, expectHash: eff.expect,
+          });
+          const fpBefore = c.name === 'run' ? await safe(() => o.fingerprint?.current()) : undefined;
+          const ctx: ToolContext = {
+            ...o.ctx,
+            onSpawn: (pid) => { if (actionId) o.actions?.setPid(actionId, pid); },
+          };
+
+          // 2) 执行
+          r = await executeTool(c.name, prep.input, ctx, o.approve, o.policy);
+
+          // 3) 核对并记回执
+          if (c.name === 'write' || c.name === 'patch') o.fingerprint?.invalidate();
+          const fpAfter = fpBefore ? await safe(() => o.fingerprint?.fresh()) : undefined;
+          if (actionId) {
+            o.actions?.finish(actionId, r, {
+              postHash: eff.path ? hashFile(root, eff.path) : null,
+              receipt:
+                fpBefore && fpAfter
+                  ? {
+                      command: String((prep.input as { command?: unknown }).command ?? ''),
+                      fingerprintBefore: fpBefore,
+                      fingerprint: fpAfter,
+                    }
+                  : undefined,
+            });
+          }
+        }
 
         seq++;
         const input = ('input' in prep ? prep.input : c.input) as Record<string, unknown> | null;
@@ -139,7 +193,7 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
         emit({ type: 'tool_finished', id: c.id, name: c.name, result: r });
         results.push({ type: 'tool_result', toolUseId: c.id, content: r.summary, isError: !r.ok });
       }
-      messages.push({ role: 'user', content: results });
+      push({ role: 'user', content: results });
       continue;
     }
 
@@ -154,7 +208,7 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
           ? '你修改了文件，最近一次检查失败了，此后没有成功的检查。请修复后重新运行，或明确说明无法通过的原因。'
           : '你修改了文件，但此后没有成功运行任何检查。请运行相关测试、类型检查或构建；确实无法运行时，请明确写出「未验证」和原因。';
         emit({ type: 'gate_blocked', reason });
-        messages.push({ role: 'user', content: [{ type: 'text', text: reason }] });
+        push({ role: 'user', content: [{ type: 'text', text: reason }] });
         continue;
       }
       return finish('unverified', lastText || '已修改文件，但没有成功运行任何检查');
