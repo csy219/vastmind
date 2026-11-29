@@ -22,9 +22,17 @@ interface RunFlags {
   maxSteps?: number;
   model?: string;
   yes?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+  maxMinutes?: number;
+  maxCost?: number;
 }
 
 const toOpts = (o: RunFlags) => ({
+  contextWindow: o.contextWindow,
+  maxTokens: o.maxTokens,
+  maxMinutes: o.maxMinutes,
+  maxCost: o.maxCost,
   cwd: o.cwd,
   outputFormat: o.outputFormat,
   permissionMode: o.permissionMode,
@@ -47,6 +55,10 @@ function withRunOptions(cmd: Command): Command {
     .option('--deny <rule>', '拒绝规则，可重复', collect, [] as string[])
     .option('--max-steps <n>', '模型调用次数上限', toInt)
     .option('--model <name>', '模型名')
+    .option('--context-window <n>', '模型的上下文窗口（token），默认 64000', toInt)
+    .option('--max-tokens <n>', '本次最多使用的 token（输入加输出）', toInt)
+    .option('--max-minutes <n>', '本次最多运行多少分钟（恢复后累计）', Number.parseFloat)
+    .option('--max-cost <n>', '本次最多花费（需要在用户配置里填 pricing）', Number.parseFloat)
     .option('-y, --yes', '自动批准所有询问（内置拒绝清单仍然生效）');
 }
 

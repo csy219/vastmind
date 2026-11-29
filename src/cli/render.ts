@@ -69,6 +69,14 @@ export function createRenderer(format: Format, out: Writer, err: Writer) {
         breakLine();
         err.write(`⚠ 验收提醒：${e.reason}\n`);
         break;
+      case 'context_compacted':
+        breakLine();
+        err.write(
+          e.folded > 0
+            ? `ℹ 上下文已压缩：约 ${e.before} → ${e.after} tokens，折叠 ${e.folded} 条旧消息\n`
+            : `ℹ 上下文已压缩：约 ${e.before} → ${e.after} tokens（缩短了旧的工具输出）\n`,
+        );
+        break;
       case 'run_finished': {
         if (!atLineStart) out.write('\n');
         const lines = [`── ${LABEL[e.status]} ──`];
@@ -78,7 +86,14 @@ export function createRenderer(format: Format, out: Writer, err: Writer) {
           lines.push(`检查：${c.command} → ${c.ok ? '通过' : `失败(exit ${c.exitCode ?? '?'})`}`);
         }
         if (e.status === 'unverified') lines.push('⚠ 改了文件，但没有成功的检查，请自行验证');
-        lines.push(`用量：输入 ${e.usage.inputTokens} / 输出 ${e.usage.outputTokens} tokens，共 ${e.steps} 步`);
+        const extra = [
+          e.elapsedMs !== undefined ? `耗时 ${(e.elapsedMs / 1000).toFixed(1)} 秒` : '',
+          e.cost !== undefined ? `费用约 ${e.cost.toFixed(4)}` : '',
+        ].filter(Boolean);
+        lines.push(
+          `用量：输入 ${e.usage.inputTokens} / 输出 ${e.usage.outputTokens} tokens，共 ${e.steps} 步` +
+            (extra.length ? `，${extra.join('，')}` : ''),
+        );
         err.write(lines.join('\n') + '\n');
         break;
       }

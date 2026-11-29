@@ -187,3 +187,13 @@ describe('vastmind run（本地假接口，端到端）', () => {
     expect(srv!.bodies.length).toBe(1);
   });
 });
+
+describe('vastmind run：预算', () => {
+  it('--max-tokens 到上限：退出码 6，提示可以 resume 并调高上限', async () => {
+    const withUsage = [...readCall.slice(0, -1), ev({ choices: [], usage: { prompt_tokens: 7, completion_tokens: 3 } }), 'data: [DONE]\n\n'];
+    const r = await run([withUsage, reply('不该走到这里')], { maxTokens: 10 });
+    expect(r.code).toBe(6);
+    expect(r.err).toContain('达到上限');
+    expect(r.err).toContain('resume');
+  });
+});

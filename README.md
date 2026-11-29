@@ -8,7 +8,7 @@
 |---|---|---|
 | 1 | 工程骨架与原生工具 | 完成 |
 | 2 | 首条开发闭环（模型、权限模式、指令文件、非交互输出） | 完成，已用真实模型（deepseek-flash）联调通过 |
-| 3 | 持久化与用户控制（会话记录、基线快照、diff 与撤销、恢复、两段式 Ctrl+C；上下文压缩和交互式会话待做） | 进行中 |
+| 3 | 持久化与用户控制（会话记录、基线快照、diff 与撤销、恢复、两段式 Ctrl+C、交互式会话、上下文压缩与预算） | 代码完成，已通过自动化测试；交互模式和压缩尚未用真实模型联调 |
 | 4 | 可复现评测 | 未开始 |
 | 5 | MCP | 未开始 |
 | 6 | 记忆与技能 | 未开始 |
@@ -22,6 +22,26 @@
 - 调试命令 `vastmind tool`：不经过模型，直接调用工具。
 
 命令工具在 Windows 下用 PowerShell 执行，其他系统用 sh。子进程只拿到白名单环境变量。
+
+## 使用
+
+模型地址、模型名、密钥只从用户级配置、环境变量或命令行读取，仓库里的配置文件不能决定它们。Key 只从环境变量读：
+
+```powershell
+$env:VASTMIND_BASE_URL = "https://接口地址/v1"
+$env:VASTMIND_MODEL = "模型名"
+$env:VASTMIND_API_KEY = "你的key"
+```
+
+| 命令 | 作用 |
+|---|---|
+| `vastmind` | 交互模式：接连下任务，逐条确认，`/help` 查看斜杠命令 |
+| `vastmind run "任务"` | 执行一次任务，支持 `--output-format json\|stream-json` |
+| `vastmind resume <id>` | 恢复被中断或被预算拦住的任务 |
+| `vastmind sessions` | 列出任务 |
+| `vastmind diff [id]` / `vastmind undo [id]` | 查看或撤销一个任务的改动 |
+
+预算与窗口：`--max-steps`、`--max-tokens`、`--max-minutes`、`--max-cost`（需在用户配置里填 `pricing`）、`--context-window`（默认 64000，按你的模型调大）。
 
 ## 开发
 
@@ -45,4 +65,5 @@ npm run typecheck
 npx tsx src/cli/index.ts tool search '{"glob":"src/**/*.ts"}'
 ```
 
-退出码：0 成功，1 出错，2 用法错误，3 被拒绝，4 超时。
+`tool` 命令的退出码：0 成功，1 出错，2 用法错误，3 被拒绝，4 超时。
+`run` 和 `resume` 的退出码：0 完成，1 出错，2 用法或配置错误，5 改了文件但未验证，6 被步数、token、时间、费用或上下文限制拦住，130 被中止。

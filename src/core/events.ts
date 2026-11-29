@@ -22,6 +22,7 @@ export type AgentEvent =
   | { type: 'tool_finished'; id: string; name: string; result: ToolResult }
   | { type: 'todo_updated'; items: TodoItem[] }
   | { type: 'gate_blocked'; reason: string }
+  | { type: 'context_compacted'; before: number; after: number; folded: number }
   | {
       type: 'run_finished';
       status: RunStatus;
@@ -30,4 +31,6 @@ export type AgentEvent =
       checks: CheckRecord[];
       usage: Usage;
       steps: number;
+      elapsedMs?: number;
+      cost?: number;
     };

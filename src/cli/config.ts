@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { DEFAULT_CONTEXT_WINDOW, type Budget, type Pricing } from '../core/budget.js';
 import { DEFAULT_POLICY, type PermissionMode, type PermissionPolicy } from '../core/permission.js';
 import { sha256 } from '../tools/fsutil.js';
 
@@ -19,14 +20,24 @@ const UserFile = z
       .object({ mode: Mode, allow: z.array(z.string()), deny: z.array(z.string()) })
       .partial()
       .strict(),
+    contextWindow: z.number().int().min(4000),
+    pricing: z.object({ inputPerMillion: z.number().min(0), outputPerMillion: z.number().min(0) }).strict(),
+    budget: z
+      .object({
+        maxTokens: z.number().int().min(1),
+        maxMinutes: z.number().min(0.1),
+        maxCost: z.number().min(0),
+      })
+      .partial()
+      .strict(),
   })
   .partial()
   .strict();
 
 const ProjectFile = z.object(Common).partial().strict();
 
-// 这些键能改变「代码发往哪里」和「什么可以免询问」，仓库里的配置文件不能决定它们。
-const USER_ONLY_KEYS = ['model', 'permissions'] as const;
+// 这些键能改变「代码发往哪里」「什么可以免询问」「花多少钱」，仓库里的配置文件不能决定它们。
+const USER_ONLY_KEYS = ['model', 'permissions', 'contextWindow', 'pricing', 'budget'] as const;
 
 export interface CliOverrides {
   outputDir?: string;
@@ -35,6 +46,10 @@ export interface CliOverrides {
   mode?: PermissionMode;
   allow?: string[];
   deny?: string[];
+  contextWindow?: number;
+  maxTokens?: number;
+  maxMinutes?: number;
+  maxCost?: number;
 }
 
 export interface Config {
@@ -42,6 +57,9 @@ export interface Config {
   maxSteps: number;
   model: { baseUrl?: string; name?: string };
   permissions: PermissionPolicy;
+  contextWindow: number;
+  pricing?: Pricing;
+  budget: Budget;
   warnings: string[];
 }
 
@@ -83,7 +101,7 @@ export function loadConfig(
   const rawProject = readJson(projectFile) ?? {};
   for (const key of USER_ONLY_KEYS) {
     if (key in rawProject) {
-      warnings.push(`项目配置里的 ${key} 已被忽略：出于安全，模型地址和权限只接受用户级配置、环境变量或命令行`);
+      warnings.push(`项目配置里的 ${key} 已被忽略：出于安全，它只接受用户级配置、环境变量或命令行`);
       delete rawProject[key];
     }
   }
@@ -93,9 +111,22 @@ export function loadConfig(
     cli.outputDir ?? project.outputDir ?? user.outputDir ??
     path.join(home, '.vastmind', 'output', sha256(workspaceRoot).slice(0, 12));
 
+  const budget: Budget = {
+    maxTokens: cli.maxTokens ?? user.budget?.maxTokens,
+    maxMinutes: cli.maxMinutes ?? user.budget?.maxMinutes,
+    maxCost: cli.maxCost ?? user.budget?.maxCost,
+  };
+  const pricing: Pricing | undefined = user.pricing;
+  if (budget.maxCost !== undefined && !pricing) {
+    warnings.push('设置了费用上限，但用户配置里没有 pricing（单价），费用上限不会生效；token 和时间上限不受影响');
+  }
+
   return {
     outputDir: path.resolve(workspaceRoot, outputDir),
     maxSteps: cli.maxSteps ?? project.maxSteps ?? user.maxSteps ?? 40,
+    contextWindow: cli.contextWindow ?? user.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
+    pricing,
+    budget,
     model: {
       baseUrl: env.VASTMIND_BASE_URL ?? user.model?.baseUrl,
       name: cli.model ?? env.VASTMIND_MODEL ?? user.model?.name,

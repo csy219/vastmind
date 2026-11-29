@@ -83,7 +83,12 @@ CREATE INDEX idx_sessions_parent ON sessions(parent_id);
 `;
 
 // 以后改表结构只往这个数组末尾追加，不要改已有的条目。
-const MIGRATIONS: string[] = [SCHEMA_V1, SCHEMA_V2];
+// 预算里的「最多运行多少分钟」要跨恢复累计，所以把已用的毫秒数存进会话
+const SCHEMA_V3 = `
+ALTER TABLE sessions ADD COLUMN elapsed_ms INTEGER NOT NULL DEFAULT 0;
+`;
+
+const MIGRATIONS: string[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
 
 function migrate(db: Db): void {
   db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');

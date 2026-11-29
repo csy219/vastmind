@@ -16,6 +16,7 @@ export interface SessionRow {
   end_ref: string | null;
   owner_pid: number | null;
   parent_id: string | null;
+  elapsed_ms: number;
   steps: number;
   input_tokens: number;
   output_tokens: number;
@@ -97,14 +98,24 @@ export class Store {
 
   finishSession(
     id: string,
-    r: { status: RunStatus; summary: string; steps: number; usage: Usage },
+    r: { status: RunStatus; summary: string; steps: number; usage: Usage; elapsedMs?: number },
   ): void {
     this.db
       .prepare(
         `UPDATE sessions SET status = ?, summary = ?, steps = ?, input_tokens = ?, output_tokens = ?,
-           owner_pid = NULL, updated_at = ? WHERE id = ?`,
+           elapsed_ms = COALESCE(?, elapsed_ms), owner_pid = NULL, updated_at = ? WHERE id = ?`,
       )
-      .run(r.status, this.redact(r.summary), r.steps, r.usage.inputTokens, r.usage.outputTokens, nowIso(), id);
+      .run(
+        r.status, this.redact(r.summary), r.steps, r.usage.inputTokens, r.usage.outputTokens,
+        r.elapsedMs ?? null, nowIso(), id,
+      );
+  }
+
+  /** 每一步更新一次：进程被强杀时，恢复也能知道已经用掉多少步、多少时间。 */
+  setProgress(id: string, p: { steps: number; elapsedMs: number }): void {
+    this.db
+      .prepare('UPDATE sessions SET steps = ?, elapsed_ms = ?, updated_at = ? WHERE id = ?')
+      .run(p.steps, p.elapsedMs, nowIso(), id);
   }
 
   setBaseline(id: string, tree: string, head: string | null): void {

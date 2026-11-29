@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { executeTool, type Approver } from '../src/core/execute.js';
-import type { ContentBlock, ModelClient, ModelEvent, ModelRequest } from '../src/model/types.js';
+import type { ContentBlock, ModelClient, ModelEvent, ModelRequest, Usage } from '../src/model/types.js';
 import type { ToolContext } from '../src/tools/types.js';
 
 export interface Sandbox {
@@ -34,7 +34,7 @@ export function makeSandbox(): Sandbox {
 }
 
 export type Turn =
-  | { text?: string; calls?: Array<{ name: string; input: unknown }> }
+  | { text?: string; calls?: Array<{ name: string; input: unknown }>; usage?: Usage }
   | Error
   | 'max_tokens';
 
@@ -67,6 +67,7 @@ export class ScriptedModel implements ModelClient {
       type: 'message_done',
       message: { role: 'assistant', content },
       stopReason: t.calls?.length ? 'tool_use' : 'end_turn',
+      usage: t.usage,
     };
   }
 }

@@ -33,6 +33,10 @@ export interface RunCliOptions {
   maxSteps?: number;
   model?: string;
   yes?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+  maxMinutes?: number;
+  maxCost?: number;
 }
 
 export interface RunDeps {
@@ -159,6 +163,8 @@ export async function prepareRuntime(
       ws.root,
       {
         maxSteps: opts.maxSteps, model: opts.model, mode: mode.data as PermissionMode | undefined,
+        contextWindow: opts.contextWindow, maxTokens: opts.maxTokens,
+        maxMinutes: opts.maxMinutes, maxCost: opts.maxCost,
         allow: opts.allow, deny: opts.deny,
       },
       deps.home,
@@ -268,6 +274,11 @@ export async function runTask(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
     approve: t.approve,
     task: t.task,
     maxSteps: cfg.maxSteps,
+    contextWindow: cfg.contextWindow,
+    budget: cfg.budget,
+    pricing: cfg.pricing,
+    initialElapsedMs: resumed?.elapsedMs,
+    onProgress: recorder?.onProgress,
     initialMessages: resumed?.messages ?? t.history,
     initialSteps: resumed?.steps,
     initialUsage: resumed?.usage,

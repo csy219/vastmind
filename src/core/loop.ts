@@ -1,8 +1,11 @@
 import type { ContentBlock, Message, ModelClient, ModelEvent, Usage } from '../model/types.js';
+import { compactForModel } from '../context/compact.js';
+import { calibrationFactor, estimateMessages, estimateText } from '../context/tokens.js';
 import { toToolSpecs } from '../context/toolSpecs.js';
 import { TOOLS } from '../tools/registry.js';
 import type { ToolContext, ToolResult } from '../tools/types.js';
 import type { ActionHooks, FingerprintSource } from './actions.js';
+import { checkBudget, costOf, DEFAULT_CONTEXT_WINDOW, type Budget, type Pricing } from './budget.js';
 import { describeEffect, hashFile } from './effects.js';
 import type { AgentEvent, CheckRecord, RunStatus, TodoItem } from './events.js';
 import { executeTool, type Approver } from './execute.js';
@@ -28,7 +31,15 @@ export interface LoopOptions {
   // 持久化与验收
   actions?: ActionHooks;
   fingerprint?: FingerprintSource;
+  // 上下文窗口与预算
+  contextWindow?: number;        // 模型窗口（token），默认 64000
+  budget?: Budget;
+  pricing?: Pricing;
+  initialElapsedMs?: number;     // 恢复：已经累计的运行时间
+  clock?: () => number;          // 测试注入
+  onProgress?: (p: { steps: number; elapsedMs: number }) => void;
 }
+
 
 export interface RunOutcome {
   status: RunStatus;
@@ -37,6 +48,8 @@ export interface RunOutcome {
   checks: CheckRecord[];
   usage: Usage;
   steps: number;
+  elapsedMs: number;
+  cost?: number;
   messages: Message[];
 }
 
@@ -89,9 +102,27 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
   let steps = o.initialSteps ?? 0;
   let lastText = '';
 
+  // 上下文窗口：只压缩「发给模型的视图」，messages 里的完整历史不动
+  const window = o.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
+  const overhead = estimateText(o.systemPrompt) + estimateText(JSON.stringify(specs));
+  let calibration = 1;
+  let lastFolded = 0;
+  let announcedShorten = false;
+
+  // 预算：时间跨恢复累计
+  const now = o.clock ?? Date.now;
+  const startedAt = now();
+  const elapsed = () => (o.initialElapsedMs ?? 0) + (now() - startedAt);
+
   const finish = (status: RunStatus, summary: string): RunOutcome => {
-    const out: RunOutcome = { status, summary, changedFiles: [...changed], checks, usage, steps, messages };
-    emit({ type: 'run_finished', status, summary, changedFiles: out.changedFiles, checks, usage, steps });
+    const cost = costOf(usage, o.pricing);
+    const elapsedMs = elapsed();
+    const out: RunOutcome = {
+      status, summary, changedFiles: [...changed], checks, usage, steps, elapsedMs, cost, messages,
+    };
+    emit({
+      type: 'run_finished', status, summary, changedFiles: out.changedFiles, checks, usage, steps, elapsedMs, cost,
+    });
     return out;
   };
 
@@ -101,13 +132,33 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
   for (;;) {
     if (o.ctx.signal?.aborted) return finish('aborted', '已中止');
     if (steps >= maxSteps) return finish('blocked', `达到步数上限 ${maxSteps}，已完成的改动保留在工作区`);
+
+    // 预算：每次调用模型之前检查，这是最早能拦住下一次花钱的地方
+    const over = checkBudget(o.budget ?? {}, { usage, elapsedMs: elapsed(), cost: costOf(usage, o.pricing) });
+    if (over) return finish('blocked', `${over}。已完成的改动保留在工作区；用 resume 并调高上限可以继续`);
+
+    // 上下文：放不下就明确阻塞，而不是静默丢信息继续跑
+    const view = compactForModel(messages, { window, overhead, calibration });
+    if (!view.fits) {
+      return finish(
+        'blocked',
+        `上下文放不下：压缩后仍约 ${view.after} tokens，超过窗口 ${window} 的 95%。可以开新话题（交互里用 /clear），或在用户配置里调大 contextWindow`,
+      );
+    }
+    if (view.changed && (view.folded > lastFolded || (view.shortened && !announcedShorten))) {
+      emit({ type: 'context_compacted', before: view.before, after: view.after, folded: view.folded });
+      lastFolded = Math.max(lastFolded, view.folded);
+      announcedShorten = true;
+    }
+
     steps++;
     o.onStep?.(steps);
+    o.onProgress?.({ steps, elapsedMs: elapsed() });
 
     let done: Extract<ModelEvent, { type: 'message_done' }> | undefined;
     try {
       for await (const ev of o.model.stream({
-        system: o.systemPrompt, messages, tools: specs, signal: o.ctx.signal,
+        system: o.systemPrompt, messages: view.messages, tools: specs, signal: o.ctx.signal,
       })) {
         if (ev.type === 'text_delta') emit({ type: 'text_delta', text: ev.text });
         else done = ev;
@@ -122,6 +173,8 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
     if (done.usage) {
       usage.inputTokens += done.usage.inputTokens;
       usage.outputTokens += done.usage.outputTokens;
+      // 用真实用量校正下一次的估算（接口不返回用量时保持原系数）
+      calibration = calibrationFactor(overhead + estimateMessages(view.messages), done.usage.inputTokens);
     }
     lastText = done.message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
 

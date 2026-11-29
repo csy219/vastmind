@@ -21,7 +21,7 @@ describe('迁移', () => {
     openDb(file).close();
     const db = openDb(file);
     const v = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-    expect(v.value).toBe('2');
+    expect(v.value).toBe('3');
     db.close();
   });
 });
@@ -91,6 +91,18 @@ describe('createRecorder', () => {
     expect(s.getSession(id)).toMatchObject({
       status: 'completed', steps: 2, input_tokens: 5, output_tokens: 6, owner_pid: null,
     });
+    s.close();
+  });
+});
+
+describe('Store：进度与耗时', () => {
+  it('setProgress 每步写入步数和耗时；收工时耗时不会被空值覆盖', () => {
+    const s = open();
+    const id = s.createSession({ workspaceRoot: '/ws', task: 't', mode: 'default' });
+    s.setProgress(id, { steps: 3, elapsedMs: 12_345 });
+    expect(s.getSession(id)).toMatchObject({ steps: 3, elapsed_ms: 12_345 });
+    s.finishSession(id, { status: 'blocked', summary: 's', steps: 3, usage: { inputTokens: 1, outputTokens: 1 } });
+    expect(s.getSession(id)!.elapsed_ms).toBe(12_345);
     s.close();
   });
 });

@@ -10,6 +10,7 @@ export interface ResumePlan {
   changed: string[];
   unverified: boolean;
   steps: number;
+  elapsedMs: number;
   usage: Usage;
 }
 
@@ -110,7 +111,7 @@ export async function planResume(
   }
 
   return {
-    messages, notes, blockers, changed, unverified, steps: session.steps,
+    messages, notes, blockers, changed, unverified, steps: session.steps, elapsedMs: session.elapsed_ms,
     usage: { inputTokens: session.input_tokens, outputTokens: session.output_tokens },
   };
 }
