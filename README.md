@@ -35,10 +35,11 @@ $env:VASTMIND_API_KEY = "你的key"
 
 | 命令 | 作用 |
 |---|---|
-| `vastmind` | 交互模式：接连下任务，逐条确认，`/help` 查看斜杠命令 |
+| `vastmind` | 交互模式：先清屏显示欢迎页，接连下任务，回答边生成边显示，Markdown 渲染成终端样式；`/help` 查看斜杠命令 |
 | `vastmind run "任务"` | 执行一次任务，支持 `--output-format json\|stream-json` |
 | `vastmind resume <id>` | 恢复被中断或被预算拦住的任务 |
 | `vastmind sessions` | 列出任务 |
+| `vastmind doctor` | 检查配置，并测试接口是不是真的流式输出（是接口一次性返回，还是模型在先思考） |
 | `vastmind diff [id]` / `vastmind undo [id]` | 查看或撤销一个任务的改动 |
 
 预算与窗口：`--max-steps`、`--max-tokens`、`--max-minutes`、`--max-cost`（需在用户配置里填 `pricing`）、`--context-window`（默认 64000，按你的模型调大）。

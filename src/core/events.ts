@@ -21,6 +21,7 @@ export type AgentEvent =
   | { type: 'tool_started'; id: string; name: string; input: unknown }
   | { type: 'tool_finished'; id: string; name: string; result: ToolResult }
   | { type: 'todo_updated'; items: TodoItem[] }
+  | { type: 'thinking' } // 模型在思考；只给界面用，不落库
   | { type: 'gate_blocked'; reason: string }
   | { type: 'context_compacted'; before: number; after: number; folded: number }
   | {

@@ -94,6 +94,22 @@ export class Shadow {
     return this.git(['diff', '--no-color', '--no-renames', a, b]);
   }
 
+  /** 每个文件加减了几行；二进制文件的行数为 null。 */
+  async numstat(a: string, b: string): Promise<Array<{ path: string; added: number | null; deleted: number | null }>> {
+    const out = await this.git(['diff', '--numstat', '--no-renames', '-z', a, b]);
+    return out
+      .split('\0')
+      .filter(Boolean)
+      .map((rec) => {
+        const [add, del, ...rest] = rec.split('\t');
+        return {
+          path: rest.join('\t'),
+          added: add === '-' ? null : Number(add),
+          deleted: del === '-' ? null : Number(del),
+        };
+      });
+  }
+
   stat(a: string, b: string): Promise<string> {
     return this.git(['diff', '--stat', '--no-color', '--no-renames', a, b]);
   }

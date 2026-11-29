@@ -1,14 +1,26 @@
+import { readFileSync } from 'node:fs';
 import readline from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
+import { estimateMessages } from '../context/tokens.js';
 import type { Approver } from '../core/execute.js';
 import type { PermissionMode, PermissionPolicy } from '../core/permission.js';
 import type { Message } from '../model/types.js';
 import { suggestAllowRule } from './allow.js';
 import { previewRequest } from './preview.js';
-import { createRenderer } from './render.js';
 import { diffCommand, sessionsCommand, undoCommand } from './session.js';
 import { createReplSigint } from './sigint.js';
+import { colorEnabled, createStyle, type Style } from './style.js';
 import { prepareRuntime, runTask, type RunCliOptions, type RunDeps } from './task.js';
+import { createFriendlyRenderer, welcome, type FriendlyRenderer } from './ui.js';
+
+function packageVersion(): string {
+  try {
+    const raw = readFileSync(new URL('../../package.json', import.meta.url), 'utf8');
+    return (JSON.parse(raw) as { version?: string }).version ?? '';
+  } catch {
+    return '';
+  }
+}
 
 export interface InteractiveDeps extends RunDeps {
   input?: Readable;   // 测试和脚本注入；不给就用真实终端
@@ -30,7 +42,13 @@ const HELP = `命令：
 const UNDO_NOTE =
   '（说明：用户刚刚对前面的任务执行了撤销，被撤销的文件已回到那个任务开始之前的样子。请以磁盘上现在的内容为准，需要时重新读取。）';
 
-const roughTokens = (ms: Message[]): number => Math.round(JSON.stringify(ms).length / 3);
+const MODE_TAG: Record<string, string> = { default: '', acceptEdits: '[自动改] ', plan: '[计划] ' };
+
+/** 输入提示符：不是默认权限模式时，前面带上模式标记。 */
+export function promptFor(style: Style, mode: string, continuation: boolean): string {
+  if (continuation) return style.dim('… ');
+  return `${style.dim(MODE_TAG[mode] ?? '')}${style.bold(style.cyan('❯'))} `;
+}
 
 export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveDeps = {}): Promise<number> {
   const err = deps.stderr ?? process.stderr;
@@ -43,6 +61,11 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
   const prepared = await prepareRuntime({ ...opts, outputFormat: 'text' }, deps);
   if (typeof prepared === 'number') return prepared;
   const { rt } = prepared;
+
+  // 终端里才用颜色和动画；管道、测试、NO_COLOR 下都是纯文字
+  const tty = colorEnabled(out as { isTTY?: boolean });
+  const style = createStyle(tty);
+  let fr: FriendlyRenderer | undefined; // 当前任务的渲染器
 
   // 一份可变的策略：通过 a 放行的规则直接加进它的 allow 里，退出就没了
   const base = rt.cfg.permissions;
@@ -121,6 +144,7 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
   // ---- 审批：预览 + 三选一 ----
   const approve: Approver = async (reason, req) => {
     if (opts.yes) return true;
+    fr?.pause(); // 先停掉转圈动画，再显示提问
     const rule = req ? suggestAllowRule(req) : undefined;
     const choices = rule ? '[y] 允许这一次  [a] 本会话内同类都允许  [n] 拒绝' : '[y] 允许这一次  [n] 拒绝';
     // 预览和选项都写到 out，提示符只留一个「> 」：管道输入已排队时不会写提示符，选项也不能丢
@@ -129,13 +153,15 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
         `\n${choices}（默认 n）\n`,
     );
     const answer = ((await nextLine('> ')) ?? 'n').trim().toLowerCase();
+    let allowed = answer === 'y' || answer === 'yes';
     if (answer === 'a' && rule) {
       policy.allow.push(rule);
       sessionRules.push(rule);
       out.write(`已放行：${rule}（只在这次交互里有效）\n`);
-      return true;
+      allowed = true;
     }
-    return answer === 'y' || answer === 'yes';
+    fr?.resume();
+    return allowed;
   };
 
   const sessionDeps = { ...deps, home: rt.home, stdout: out, stderr: err, interactive: true, ask };
@@ -147,6 +173,8 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
     try {
       const text = pendingNote ? `${pendingNote}\n\n${task}` : task;
       pendingNote = '';
+      const friendly = createFriendlyRenderer({ out, style, animate: tty });
+      fr = friendly;
       const r = await runTask(rt, {
         task: text,
         parentId: lastSid,
@@ -154,12 +182,15 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
         policy,
         signal: taskAbort.signal,
         approve,
-        renderer: createRenderer('text', out, err),
+        renderer: { onEvent: friendly.onEvent, finalize: () => {} },
+        friendly,
         onSession: (s) => { currentSid = s; },
       });
       if (r.outcome) history = r.outcome.messages;
       if (r.sessionId) lastSid = r.sessionId;
     } finally {
+      fr?.stop();
+      fr = undefined;
       running = false;
       sigint.endTask();
       taskAbort = undefined;
@@ -171,7 +202,8 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
   const readTask = async (): Promise<string | null> => {
     let text = '';
     for (;;) {
-      const line = await nextLine(text ? '… ' : 'vastmind> ');
+      const prompt = promptFor(style, policy.mode, Boolean(text));
+      const line = await nextLine(prompt);
       if (line === null) return text || null;
       if (line.endsWith('\\')) {
         text += line.slice(0, -1) + '\n';
@@ -181,9 +213,18 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
     }
   };
 
+  // 进入交互：终端里先清屏并设置窗口标题，再画欢迎页，一眼就知道进来了
+  if (tty) out.write('\x1b[2J\x1b[H\x1b]0;VastMind\x07');
+  const columns = (out as { columns?: number }).columns ?? 80;
   out.write(
-    `VastMind 交互模式\n工作区：${rt.ws.root}\n权限模式：${policy.mode}　模型：${rt.cfg.model.name ?? '(未设置)'}\n` +
-      '输入任务后回车；/help 查看命令；任务运行时按 Ctrl+C 停止。\n',
+    welcome({
+      style,
+      version: packageVersion(),
+      workspace: rt.ws.root,
+      model: rt.cfg.model.name ?? '(未设置)',
+      mode: policy.mode,
+      width: Math.min(Math.max(columns - 2, 50), 72),
+    }) + '\n',
   );
 
   try {
@@ -242,7 +283,11 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
           out.write(sessionRules.length ? sessionRules.join('\n') + '\n' : '没有通过 a 放行的规则\n');
           break;
         case 'status':
-          out.write(`模式：${policy.mode}\n上一个任务：${lastSid ?? '无'}\n对话长度：约 ${roughTokens(history)} tokens\n`);
+          out.write(
+            `模式：${policy.mode}\n` +
+              `对话长度：约 ${estimateMessages(history)} tokens（窗口 ${rt.cfg.contextWindow}）\n` +
+              (lastSid ? `上一个任务：${style.dim(lastSid)}\n` : '还没有任务\n'),
+          );
           break;
         case 'clear':
           history = [];

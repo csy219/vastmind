@@ -23,6 +23,7 @@ export interface Usage {
 
 export type ModelEvent =
   | { type: 'text_delta'; text: string }
+  | { type: 'thinking_delta' } // 模型正在思考（推理内容不保存，只用来告诉界面「没卡住」）
   | { type: 'message_done'; message: Message; stopReason: StopReason; usage?: Usage };
 
 export interface ModelRequest {

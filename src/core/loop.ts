@@ -162,6 +162,7 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
         system: o.systemPrompt, messages: view.messages, tools: specs, signal: o.ctx.signal,
       })) {
         if (ev.type === 'text_delta') emit({ type: 'text_delta', text: ev.text });
+        else if (ev.type === 'thinking_delta') emit({ type: 'thinking' });
         else done = ev;
       }
     } catch (e) {

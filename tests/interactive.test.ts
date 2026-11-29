@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { interactiveCommand } from '../src/cli/interactive.js';
+import { interactiveCommand, promptFor } from '../src/cli/interactive.js';
+import { createStyle } from '../src/cli/style.js';
 import { createRedactor } from '../src/storage/redact.js';
 import { Store } from '../src/storage/store.js';
 import { makeSandbox, ScriptedModel, type Sandbox, type Turn } from './helpers.js';
@@ -26,14 +27,14 @@ const patchX = { name: 'patch', input: { path: 'a.ts', oldText: 'x = 1', newText
 const patchY = { name: 'patch', input: { path: 'a.ts', oldText: 'y = 1', newText: 'y = 2' } };
 const runOk = { name: 'run', input: { command: 'node -e "process.exit(0)"' } };
 
-async function session(lines: string[], turns: Turn[], opts: { yes?: boolean; allow?: string[] } = {}) {
+async function session(lines: string[], turns: Turn[], opts: { yes?: boolean; allow?: string[]; maxSteps?: number } = {}) {
   const input = new PassThrough();
   const output = new PassThrough();
   output.resume();
   output.on('data', (c) => outBuf.push(String(c))); // 提示符和审批选项是 readline 写到 output 的
   const model = new ScriptedModel(turns);
   const done = interactiveCommand(
-    { cwd: sb.root, outputFormat: 'text', allow: opts.allow ?? [], deny: [], yes: opts.yes },
+    { cwd: sb.root, outputFormat: 'text', allow: opts.allow ?? [], deny: [], yes: opts.yes, maxSteps: opts.maxSteps },
     {
       model,
       home: path.join(sb.base, 'home'),
@@ -97,7 +98,7 @@ describe('交互模式', () => {
   it('审批 n：文件不变', async () => {
     const r = await session(['改一处', 'n', '/exit'], [{ calls: [read] }, { calls: [patchX] }, { text: '没改成' }]);
     expect(sb.text('a.ts')).toBe('const x = 1;\nconst y = 1;\n');
-    expect(r.err).toContain('✗');
+    expect(r.out).toContain('✗');
   });
 
   it('审批提示里有补丁预览', async () => {
@@ -136,5 +137,49 @@ describe('交互模式', () => {
     const r = await session(['/nope'], []);
     expect(r.out).toContain('未知命令 /nope');
     expect(r.code).toBe(0);
+  });
+});
+
+describe('交互模式：界面', () => {
+  it('进入时显示欢迎页：工作区、权限和怎么用', async () => {
+    const r = await session(['/exit'], []);
+    expect(r.out).toContain('VastMind');
+    expect(r.out).toContain(sb.root);
+    expect(r.out).toContain('需要确认');
+    expect(r.out).toContain('/help');
+  });
+
+  it('做完的任务不显示会话 ID，也不提示 resume', async () => {
+    const r = await session(['你好', '/exit'], [{ text: '你好！' }]);
+    const id = sessionsInDb()[0]!.id;
+    expect(r.out).not.toContain(id);
+    expect(r.out).not.toContain('resume');
+    expect(r.out).toContain('✓ 完成');
+  });
+
+  it('没做完的任务才提示怎么接着做，并带上会话 ID', async () => {
+    const r = await session(['读一下', '/exit'], [{ calls: [read] }, { calls: [read] }], { maxSteps: 1 });
+    const id = sessionsInDb()[0]!.id;
+    expect(r.out).toContain('⏸ 已暂停');
+    expect(r.out).toContain('vastmind resume ' + id);
+  });
+
+  it.skipIf(!hasGit)('改动摘要是人话，不是 Git 的英文统计', async () => {
+    const r = await session(
+      ['改 x', '/exit'],
+      [{ calls: [read] }, { calls: [patchX] }, { calls: [runOk] }, { text: '好' }],
+      { yes: true },
+    );
+    expect(r.out).toContain('改了 1 个文件：a.ts（+1 −1）');
+    expect(r.out).not.toContain('insertion');
+    expect(r.out).not.toContain('改动统计');
+  });
+
+  it('提示符：默认模式只有箭头，其他模式带标记，续行是省略号', () => {
+    const s = createStyle(false);
+    expect(promptFor(s, 'default', false)).toBe('❯ ');
+    expect(promptFor(s, 'plan', false)).toBe('[计划] ❯ ');
+    expect(promptFor(s, 'acceptEdits', false)).toBe('[自动改] ❯ ');
+    expect(promptFor(s, 'plan', true)).toBe('… ');
   });
 });

@@ -87,3 +87,18 @@ describe.skipIf(!hasGit)('Shadow', () => {
     expect((await sh.changes(b, await sh.snapshot('s1'))).map((c) => c.path)).toEqual(['文档/说明 文件.md']);
   });
 });
+
+describe.skipIf(!hasGit)('numstat', () => {
+  it('每个文件加减了几行，二进制文件为 null', async () => {
+    put('a.txt', 'one\ntwo\n');
+    writeFileSync(path.join(ws, 'bin.dat'), Buffer.from([0, 1, 2]));
+    const b = await sh.snapshot('s1');
+    put('a.txt', 'one\nTWO\nthree\n');
+    writeFileSync(path.join(ws, 'bin.dat'), Buffer.from([0, 9, 9, 9]));
+    put('new.txt', 'x\n');
+    const by = Object.fromEntries((await sh.numstat(b, await sh.snapshot('s1'))).map((x) => [x.path, x]));
+    expect(by['a.txt']).toMatchObject({ added: 2, deleted: 1 });
+    expect(by['bin.dat']).toMatchObject({ added: null, deleted: null });
+    expect(by['new.txt']).toMatchObject({ added: 1, deleted: 0 });
+  });
+});

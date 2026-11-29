@@ -54,6 +54,8 @@ interface OAIChunk {
   choices?: Array<{
     delta?: {
       content?: string | null;
+      reasoning_content?: string | null; // DeepSeek 一类的推理模型：先吐思考内容，再吐正文
+      reasoning?: string | null;         // 另一些服务商的字段名
       tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }>;
     };
     finish_reason?: string | null;
@@ -142,6 +144,7 @@ export class OpenAIClient implements ModelClient {
       if (!choice) continue;
 
       const d = choice.delta;
+      if (d?.reasoning_content || d?.reasoning) yield { type: 'thinking_delta' };
       if (d?.content) {
         text += d.content;
         yield { type: 'text_delta', text: d.content };

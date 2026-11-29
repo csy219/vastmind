@@ -6,6 +6,7 @@ import { TOOLS } from '../tools/registry.js';
 import { resolveWorkspace } from '../workspace/resolve.js';
 import { makeApprover } from './approve.js';
 import { loadConfig } from './config.js';
+import { doctorCommand } from './doctor.js';
 import { interactiveCommand } from './interactive.js';
 import { resumeCommand, runCommand } from './run.js';
 import { diffCommand, sessionsCommand, undoCommand } from './session.js';
@@ -83,6 +84,15 @@ withRunOptions(
 ).action(async (id: string, message: string | undefined, o: RunFlags) => {
   process.exitCode = await resumeCommand(id, message, toOpts(o));
 });
+
+program
+  .command('doctor')
+  .description('检查配置，并测试接口是不是真的流式输出')
+  .option('--cwd <dir>', '工作目录', process.cwd())
+  .option('--model <name>', '模型名')
+  .action(async (o: { cwd: string; model?: string }) => {
+    process.exitCode = await doctorCommand(o);
+  });
 
 program
   .command('sessions')

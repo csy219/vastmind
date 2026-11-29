@@ -23,6 +23,7 @@ import { Shadow, userHead } from '../workspace/shadow.js';
 import type { Writer } from './approve.js';
 import { loadConfig, type Config } from './config.js';
 import type { createRenderer, Format } from './render.js';
+import type { FriendlyRenderer } from './ui.js';
 
 export interface RunCliOptions {
   cwd: string;
@@ -207,7 +208,9 @@ export interface TaskSpec {
   policy: PermissionPolicy;            // 同一个对象：交互里「本会话同类都允许」会往它的 allow 里加规则
   signal: AbortSignal;
   approve: Approver;
-  renderer: ReturnType<typeof createRenderer>;
+  renderer: Pick<ReturnType<typeof createRenderer>, 'onEvent' | 'finalize'>;
+  /** 交互模式：人话版界面。有它时不再打印会话 ID 和 Git 的英文统计，收工后改调它的 summary。 */
+  friendly?: Pick<FriendlyRenderer, 'summary'>;
   onSession?: (sessionId: string) => void;
 }
 
@@ -231,7 +234,7 @@ export async function runTask(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
     err.write(`恢复会话 ${sid}\n`);
   } else {
     sid = store?.createSession({ workspaceRoot: ws.root, task: t.task, mode: policy.mode, parentId: t.parentId }) ?? newId();
-    if (store) err.write(`会话 ${sid}\n`);
+    if (store && !t.friendly) err.write(`会话 ${sid}\n`);
     try {
       baseline = await shadow.snapshot(sid, t.parentId); // 从上一个任务的索引起步
       store?.setBaseline(sid, baseline, ws.hasGit ? await userHead(ws.root) : null);
@@ -294,22 +297,28 @@ export async function runTask(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
   });
 
   // 收工快照：生成改动统计，并记下终点，供 diff 和 undo 使用
+  let changes: Array<{ path: string; added: number | null; deleted: number | null }> | undefined;
   if (baseline) {
     try {
       const end = await shadow.snapshot(sid);
       store?.setEnd(sid, end);
-      const stat = await shadow.stat(baseline, end);
-      err.write(
-        stat.trim()
-          ? `改动统计：\n${stat}查看完整 diff：vastmind diff ${sid}　撤销：vastmind undo ${sid}\n`
-          : '没有文件改动\n',
-      );
+      if (t.friendly) {
+        changes = await shadow.numstat(baseline, end);
+      } else {
+        const stat = await shadow.stat(baseline, end);
+        err.write(
+          stat.trim()
+            ? `改动统计：\n${stat}查看完整 diff：vastmind diff ${sid}　撤销：vastmind undo ${sid}\n`
+            : '没有文件改动\n',
+        );
+      }
     } catch (e) {
       err.write(`警告：收工快照失败，diff 和撤销可能不完整：${errMsg(e)}\n`);
     }
   }
 
   const sessionId = store ? sid : undefined;
+  t.friendly?.summary({ status: outcome.status, sessionId, changes });
   t.renderer.finalize(outcome, { sessionId });
   return { code: EXIT[outcome.status], outcome, sessionId };
 }
