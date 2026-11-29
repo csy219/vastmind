@@ -30,6 +30,14 @@ const MARK = { pending: '[ ]', in_progress: '[~]', completed: '[x]' } as const;
 export function createRenderer(format: Format, out: Writer, err: Writer) {
   let atLineStart = true;
 
+  // 模型文字在 stdout、进度在 stderr，终端里会接在同一行。写进度前先把文字行收尾。
+  const breakLine = () => {
+    if (!atLineStart) {
+      out.write('\n');
+      atLineStart = true;
+    }
+  };
+
   const onEvent = (e: AgentEvent): void => {
     if (format === 'stream-json') {
       out.write(JSON.stringify(e) + '\n');
@@ -43,6 +51,7 @@ export function createRenderer(format: Format, out: Writer, err: Writer) {
         atLineStart = e.text.endsWith('\n');
         break;
       case 'tool_started':
+        breakLine();
         err.write(`▸ ${describeCall(e.name, e.input)}\n`);
         break;
       case 'tool_finished':
@@ -53,9 +62,11 @@ export function createRenderer(format: Format, out: Writer, err: Writer) {
         );
         break;
       case 'todo_updated':
+        breakLine();
         err.write(e.items.map((i) => `  ${MARK[i.status]} ${i.content}`).join('\n') + '\n');
         break;
       case 'gate_blocked':
+        breakLine();
         err.write(`⚠ 验收提醒：${e.reason}\n`);
         break;
       case 'run_finished': {
