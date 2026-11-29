@@ -15,6 +15,7 @@ export interface SessionRow {
   base_head: string | null;
   end_ref: string | null;
   owner_pid: number | null;
+  parent_id: string | null;
   steps: number;
   input_tokens: number;
   output_tokens: number;
@@ -55,16 +56,30 @@ export class Store {
 
   // ---- 会话 ----
 
-  createSession(i: { workspaceRoot: string; task: string; mode: string }): string {
+  createSession(i: { workspaceRoot: string; task: string; mode: string; parentId?: string }): string {
     const id = newId();
     const now = nowIso();
     this.db
       .prepare(
-        `INSERT INTO sessions (id, workspace_root, task, status, permission_mode, owner_pid, created_at, updated_at)
-         VALUES (?, ?, ?, 'running', ?, ?, ?, ?)`,
+        `INSERT INTO sessions (id, workspace_root, task, status, permission_mode, owner_pid, parent_id, created_at, updated_at)
+         VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?)`,
       )
-      .run(id, i.workspaceRoot, this.redact(i.task), i.mode, process.pid, now, now);
+      .run(id, i.workspaceRoot, this.redact(i.task), i.mode, process.pid, i.parentId ?? null, now, now);
     return id;
+  }
+
+  /** 从最老的祖先到自己的会话 ID（最多 200 层，防环）。 */
+  chainOf(sessionId: string): string[] {
+    const chain: string[] = [];
+    let cur: string | null | undefined = sessionId;
+    while (cur && chain.length < 200) {
+      chain.unshift(cur);
+      const row = this.db.prepare('SELECT parent_id FROM sessions WHERE id = ?').get(cur) as
+        | { parent_id: string | null }
+        | undefined;
+      cur = row?.parent_id;
+    }
+    return chain;
   }
 
   getSession(id: string): SessionRow | undefined {
@@ -145,7 +160,13 @@ export class Store {
     this.db.prepare('UPDATE sessions SET updated_at = ? WHERE id = ?').run(nowIso(), sessionId);
   }
 
-  loadMessages(sessionId: string): Message[] {
+  /** withAncestors：沿 parent_id 链把前面任务的对话拼在前面（交互模式的任务共享对话）。 */
+  loadMessages(sessionId: string, opts: { withAncestors?: boolean } = {}): Message[] {
+    const ids = opts.withAncestors ? this.chainOf(sessionId) : [sessionId];
+    return ids.flatMap((id) => this.loadOwnMessages(id));
+  }
+
+  private loadOwnMessages(sessionId: string): Message[] {
     const rows = this.db
       .prepare('SELECT role, content FROM messages WHERE session_id = ? ORDER BY seq')
       .all(sessionId) as Array<{ role: 'user' | 'assistant'; content: string }>;

@@ -21,7 +21,7 @@ describe('迁移', () => {
     openDb(file).close();
     const db = openDb(file);
     const v = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-    expect(v.value).toBe('1');
+    expect(v.value).toBe('2');
     db.close();
   });
 });

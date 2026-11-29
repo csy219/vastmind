@@ -76,8 +76,14 @@ CREATE TABLE receipts (
 );
 `;
 
+// 交互模式：每个任务是一条会话记录，用 parent_id 串成一条链，共享对话
+const SCHEMA_V2 = `
+ALTER TABLE sessions ADD COLUMN parent_id TEXT;
+CREATE INDEX idx_sessions_parent ON sessions(parent_id);
+`;
+
 // 以后改表结构只往这个数组末尾追加，不要改已有的条目。
-const MIGRATIONS: string[] = [SCHEMA_V1];
+const MIGRATIONS: string[] = [SCHEMA_V1, SCHEMA_V2];
 
 function migrate(db: Db): void {
   db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');

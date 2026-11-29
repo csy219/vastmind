@@ -6,6 +6,7 @@ import { TOOLS } from '../tools/registry.js';
 import { resolveWorkspace } from '../workspace/resolve.js';
 import { makeApprover } from './approve.js';
 import { loadConfig } from './config.js';
+import { interactiveCommand } from './interactive.js';
 import { resumeCommand, runCommand } from './run.js';
 import { diffCommand, sessionsCommand, undoCommand } from './session.js';
 
@@ -48,6 +49,12 @@ function withRunOptions(cmd: Command): Command {
     .option('--model <name>', '模型名')
     .option('-y, --yes', '自动批准所有询问（内置拒绝清单仍然生效）');
 }
+
+withRunOptions(
+  program.command('chat', { isDefault: true }).description('交互模式（不带子命令时默认进入）'),
+).action(async (o: RunFlags) => {
+  process.exitCode = await interactiveCommand(toOpts(o));
+});
 
 withRunOptions(program.command('run').description('执行一次开发任务').argument('<task>', '任务描述')).action(
   async (task: string, o: RunFlags) => {

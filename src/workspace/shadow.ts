@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execa } from 'execa';
@@ -59,7 +59,8 @@ export class Shadow {
   private async gitBuf(args: string[]): Promise<Buffer> {
     const r = await execa('git', [...BASE_ARGS, ...args], {
       cwd: this.root, reject: false, windowsHide: true, timeout: 60_000,
-      extendEnv: false, env: this.env(), encoding: 'buffer',
+      // 文件内容必须逐字节原样：execa 默认会去掉输出末尾的换行，撤销时会把文件结尾的换行弄丢
+      extendEnv: false, env: this.env(), encoding: 'buffer', stripFinalNewline: false,
     });
     if (r.exitCode !== 0) {
       throw new GitError(`git ${args[0]} 失败：${Buffer.from(r.stderr).toString().slice(0, 300)}`);
@@ -79,8 +80,12 @@ export class Shadow {
   }
 
   /** 把工作区当前状态存成一个 tree 并返回哈希。遵守工作区里的 .gitignore；.git 目录自动跳过。 */
-  async snapshot(sessionId: string): Promise<string> {
+  async snapshot(sessionId: string, seedFrom?: string): Promise<string> {
     await this.ensure();
+    // 交互模式：新任务的索引从上一个任务的起步，已经记着每个文件的状态，add 时只重算变过的
+    const idx = path.join(this.dir, `index-${sessionId}`);
+    const seed = seedFrom ? path.join(this.dir, `index-${seedFrom}`) : undefined;
+    if (seed && !existsSync(idx) && existsSync(seed)) copyFileSync(seed, idx);
     await this.git(['add', '-A', '--', '.'], { sessionId, timeoutMs: 300_000 });
     return (await this.git(['write-tree'], { sessionId })).trim();
   }

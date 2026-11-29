@@ -41,7 +41,7 @@ export async function planResume(
   root: string,
   fp: { fresh(): Promise<string> } | null,
 ): Promise<ResumePlan> {
-  const messages = store.loadMessages(session.id);
+  const messages = store.loadMessages(session.id, { withAncestors: true });
   const notes: string[] = [];
   const blockers: string[] = [];
   const byCall = new Map(store.actionsOf(session.id).map((a) => [a.call_id, a]));

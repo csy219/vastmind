@@ -14,6 +14,7 @@ export interface SessionDeps {
   stdout?: Writer;
   stderr?: Writer;
   interactive?: boolean;
+  ask?: (q: string) => Promise<string>; // 交互模式：确认问题走 REPL 的输入
 }
 
 function open(deps: SessionDeps, cwd: string, id: string | undefined) {
@@ -89,7 +90,7 @@ export async function undoCommand(
       if (o.dryRun) { err.write('（--dry-run：未做任何修改）\n'); return 0; }
 
       const approve = makeApprover({
-        yes: Boolean(o.yes), err,
+        yes: Boolean(o.yes), err, ask: deps.ask,
         interactive: deps.interactive ?? Boolean(process.stdin.isTTY && process.stderr.isTTY),
       });
       if (!(await approve(`确认撤销以上 ${plan.items.length} 个文件的改动`))) { err.write('已取消\n'); return 2; }

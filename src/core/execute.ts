@@ -2,7 +2,13 @@ import { getTool } from '../tools/registry.js';
 import type { ToolContext, ToolResult } from '../tools/types.js';
 import { checkPermission, DEFAULT_POLICY, type PermissionPolicy } from './permission.js';
 
-export type Approver = (reason: string) => Promise<boolean>;
+export interface ApprovalRequest {
+  tool: string;
+  args: unknown;
+}
+
+// 第二个参数可选：交互模式用它显示预览，并判断能不能给出「本会话同类都允许」的选项
+export type Approver = (reason: string, req?: ApprovalRequest) => Promise<boolean>;
 
 const denied = (summary: string): ToolResult => ({ ok: false, status: 'denied', summary });
 
@@ -26,7 +32,9 @@ export async function executeTool(
 
   const decision = checkPermission({ tool: tool.name, sideEffect: tool.sideEffect, args: parsed.data }, policy);
   if (decision.kind === 'deny') return denied(`已拒绝：${decision.reason}`);
-  if (decision.kind === 'ask' && !(await approve(decision.reason))) return denied('用户未批准');
+  if (decision.kind === 'ask' && !(await approve(decision.reason, { tool: tool.name, args: parsed.data }))) {
+    return denied('用户未批准');
+  }
 
   try {
     const exec = () => tool.run(parsed.data, ctx);

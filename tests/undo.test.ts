@@ -48,6 +48,22 @@ describe.skipIf(!hasGit)('撤销', () => {
     expect([...readFileSync(path.join(ws, 'bin.dat'))]).toEqual([0, 1, 2, 255, 254]);
   });
 
+  it('结尾的换行也逐字节还原（包括 CRLF 和多个空行）', async () => {
+    put('lf.txt', 'a\nb\n');
+    put('crlf.txt', 'a\r\nb\r\n');
+    put('blank.txt', 'a\n\n\n');
+    const baseline = await sh.snapshot('s');
+    put('lf.txt', 'changed');
+    put('crlf.txt', 'changed');
+    put('blank.txt', 'changed');
+    const end = await sh.snapshot('s');
+
+    await applyUndo(sh, ws, baseline, await planUndo(sh, ws, baseline, end, false));
+    expect(readFileSync(path.join(ws, 'lf.txt'), 'utf8')).toBe('a\nb\n');
+    expect(readFileSync(path.join(ws, 'crlf.txt'), 'utf8')).toBe('a\r\nb\r\n');
+    expect(readFileSync(path.join(ws, 'blank.txt'), 'utf8')).toBe('a\n\n\n');
+  });
+
   it('会话结束后你又改过的文件被跳过，不覆盖；--force 才强制还原', async () => {
     const { baseline, end } = await session();
     put('a.txt', 'my-later-edit');
