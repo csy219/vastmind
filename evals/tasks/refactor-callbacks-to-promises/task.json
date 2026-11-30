@@ -1,0 +1,34 @@
+{
+  "id": "refactor-callbacks-to-promises",
+  "title": "回调风格改成返回 Promise",
+  "type": "refactor",
+  "split": "heldout",
+  "prompt": "把 src/config.ts 的 parseConfig 和 src/app.ts 的 loadPort 从回调风格改成返回 Promise（用 async/await 或 Promise 都行）：parseConfig(text) 返回 Promise<Record<string, string>>；loadPort(text) 返回 Promise<number>（读取键 PORT，不是整数时拒绝，错误消息里要有 PORT）。行为保持不变，并同步更新现有测试。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ],
+    "files": {
+      "notContains": [
+        {
+          "path": "src/config.ts",
+          "regex": "\\bcb\\b"
+        },
+        {
+          "path": "src/app.ts",
+          "regex": "\\bcb\\b"
+        }
+      ]
+    }
+  }
+}

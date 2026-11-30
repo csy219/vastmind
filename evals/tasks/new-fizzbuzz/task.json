@@ -1,0 +1,36 @@
+{
+  "id": "new-fizzbuzz",
+  "title": "从零写 FizzBuzz 模块",
+  "type": "create",
+  "split": "dev",
+  "prompt": "项目目录是空的。请用 TypeScript 做一个 fizzbuzz 模块：\n1. src/fizzbuzz.ts 导出 fizzbuzz(n: number): string[]，返回从 1 到 n 的数组：3 的倍数是 'Fizz'，5 的倍数是 'Buzz'，同时是 3 和 5 的倍数是 'FizzBuzz'，其他是数字的字符串形式。n 小于 1 返回空数组；n 不是整数时抛出 RangeError。\n2. test/fizzbuzz.test.ts：用 node:test 写测试。\n3. package.json：\"type\": \"module\"，scripts.test 是 \"node --test\"。\n环境约定：代码由 Node 22 直接运行 .ts，只能用能直接擦除类型的语法（不要用 enum、namespace、构造函数参数属性），import 本地文件要带 .ts 后缀。最后运行 npm test 确认通过。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "隐藏测试通过",
+        "argv": [
+          "node",
+          "--test",
+          "test/fizzbuzz.hidden.test.ts"
+        ]
+      }
+    ],
+    "files": {
+      "exist": [
+        "src/fizzbuzz.ts",
+        "test/fizzbuzz.test.ts",
+        "package.json"
+      ],
+      "contains": [
+        {
+          "path": "package.json",
+          "regex": "\"test\"\\s*:\\s*\"[^\"]*node --test"
+        }
+      ]
+    }
+  }
+}

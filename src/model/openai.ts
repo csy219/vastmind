@@ -3,6 +3,7 @@ import { sseData } from './sse.js';
 import type { ContentBlock, Message, ModelClient, ModelEvent, ModelRequest, StopReason, Usage } from './types.js';
 
 export interface OpenAIOptions {
+  temperature?: number; // 评测用：固定温度，减少随机性；不给就用服务端默认值
   baseUrl: string;
   model: string;
   apiKey: string;
@@ -123,6 +124,7 @@ export class OpenAIClient implements ModelClient {
           : undefined,
         stream: true,
         stream_options: { include_usage: true },
+        temperature: this.o.temperature,
       },
       req.signal,
     );

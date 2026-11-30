@@ -1,0 +1,17 @@
+{
+  "id": "review-race-condition",
+  "title": "审查代码，找出竞态",
+  "type": "review",
+  "split": "heldout",
+  "prompt": "请审查 src/ 下的代码，找出里面的 bug：说明在哪个文件、哪一行附近、为什么错。只做审查，不要修改任何文件。",
+  "allowCommands": [],
+  "judge": {
+    "noChanges": true,
+    "answer": {
+      "matches": [
+        "counter",
+        "(竞态|并发|race|丢失|覆盖|await)"
+      ]
+    }
+  }
+}

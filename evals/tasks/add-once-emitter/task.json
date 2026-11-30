@@ -1,0 +1,22 @@
+{
+  "id": "add-once-emitter",
+  "title": "给事件发射器加 once",
+  "type": "feature",
+  "split": "heldout",
+  "prompt": "给 src/emitter.ts 的 Emitter 加一个 once(event, fn) 方法：fn 只会被触发一次，触发之后自动移除。用 once 注册的函数，也要能用 off(event, fn) 取消（传入的是当初注册的那个 fn）。原有的 on、off、emit 行为不变。运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

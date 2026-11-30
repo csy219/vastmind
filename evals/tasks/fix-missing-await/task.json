@@ -1,0 +1,22 @@
+{
+  "id": "fix-missing-await",
+  "title": "漏了 await，拿到的是 Promise",
+  "type": "fix",
+  "split": "dev",
+  "prompt": "src/load.ts 的 loadAll(ids, fetchOne) 应该返回每个 id 对应结果的字符串数组（顺序和 ids 一致），但现在拿到的是一堆 Promise。请修复，并运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

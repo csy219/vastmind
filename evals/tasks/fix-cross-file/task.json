@@ -1,0 +1,22 @@
+{
+  "id": "fix-cross-file",
+  "title": "发票总价差 1 分钱",
+  "type": "fix",
+  "split": "heldout",
+  "prompt": "src/invoice.ts 的 invoiceTotal 算出的总价有时会少 1 分钱，比如 [{ price: 19.99, qty: 1 }] 应该是 19.99，现在是 19.98。请找出原因并修复，并运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

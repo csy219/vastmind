@@ -1,0 +1,36 @@
+{
+  "id": "new-lru-cache",
+  "title": "从零写 LRU 缓存",
+  "type": "create",
+  "split": "heldout",
+  "prompt": "项目目录是空的。请用 TypeScript 做一个 LRU 缓存：\n1. src/lru.ts 导出 class LRUCache<K, V>：\n   - constructor(capacity: number)：capacity 小于 1 或不是整数时抛出 RangeError。\n   - get(key: K): V | undefined：命中时把该项变成「最近使用」。\n   - set(key: K, value: V): void：新增或更新（更新也算最近使用）；超过容量时淘汰最久没用的那一项。\n   - has(key: K): boolean：只判断是否存在，不改变使用顺序。\n   - get size(): number：当前条目数。\n2. test/lru.test.ts：用 node:test 写测试。\n3. package.json：\"type\": \"module\"，scripts.test 是 \"node --test\"。\n环境约定：代码由 Node 22 直接运行 .ts，只能用能直接擦除类型的语法（不要用 enum、namespace、构造函数参数属性），import 本地文件要带 .ts 后缀。最后运行 npm test 确认通过。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "隐藏测试通过",
+        "argv": [
+          "node",
+          "--test",
+          "test/lru.hidden.test.ts"
+        ]
+      }
+    ],
+    "files": {
+      "exist": [
+        "src/lru.ts",
+        "test/lru.test.ts",
+        "package.json"
+      ],
+      "contains": [
+        {
+          "path": "package.json",
+          "regex": "\"test\"\\s*:\\s*\"[^\"]*node --test"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "fix-shared-default",
+  "title": "默认配置对象被改脏",
+  "type": "fix",
+  "split": "dev",
+  "prompt": "src/options.ts 的 makeOptions 每次应该返回一份新的选项，互不影响。但现在第二次调用会带上第一次传入的 tags 和 limit。请修复，并运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

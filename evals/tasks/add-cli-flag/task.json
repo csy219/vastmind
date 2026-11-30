@@ -1,0 +1,22 @@
+{
+  "id": "add-cli-flag",
+  "title": "给命令行函数加 --json 选项",
+  "type": "feature",
+  "split": "dev",
+  "prompt": "src/cli.ts 的 run(argv) 现在只输出文字清单。请加一个 --json 选项：run(['--json']) 返回 JSON 字符串（就是 ITEMS 数组，缩进 2 个空格）；不带选项时输出保持不变；出现不认识的选项（以 -- 开头）时抛出 Error，错误消息里要包含这个选项。不以 -- 开头的参数忽略即可。运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

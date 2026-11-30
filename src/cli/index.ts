@@ -7,6 +7,9 @@ import { resolveWorkspace } from '../workspace/resolve.js';
 import { makeApprover } from './approve.js';
 import { loadConfig } from './config.js';
 import { doctorCommand } from './doctor.js';
+import {
+  evalCompareCommand, evalListCommand, evalRunCommand, evalShowCommand, evalValidateCommand,
+} from './evalCmd.js';
 import { interactiveCommand } from './interactive.js';
 import { resumeCommand, runCommand } from './run.js';
 import { diffCommand, sessionsCommand, undoCommand } from './session.js';
@@ -92,6 +95,44 @@ program
   .option('--model <name>', '模型名')
   .action(async (o: { cwd: string; model?: string }) => {
     process.exitCode = await doctorCommand(o);
+  });
+
+const ev = program.command('eval').description('评测：用固定的题目考 VastMind，自动判分');
+
+ev.command('run', { isDefault: true })
+  .description('跑评测（默认只跑开发集）')
+  .option('--split <s>', 'dev | heldout | all', 'dev')
+  .option('--type <t>', '只跑某些类型，逗号分隔：fix,feature,create,refactor,review,edge', (v: string) => v.split(','))
+  .option('--task <id>', '只跑某些题，逗号分隔', (v: string) => v.split(','))
+  .option('--repeat <n>', '每题跑几次', toInt, 3)
+  .option('--concurrency <n>', '同时跑几个', toInt, 1)
+  .option('--model <name>', '模型名')
+  .option('--temperature <t>', '温度，默认 0；off 表示不传')
+  .option('--out <dir>', '结果目录')
+  .option('--max-total-tokens <n>', '总 token 上限，到了就不再开始新的运行', toInt)
+  .option('--dry-run', '只列出会跑什么，不花钱')
+  .action(async (o) => {
+    process.exitCode = await evalRunCommand({ ...o, types: o.type, tasks: o.task });
+  });
+
+ev.command('list').description('列出所有题目').action(async () => {
+  process.exitCode = await evalListCommand();
+});
+ev.command('validate')
+  .description('自检所有题目：什么都不做必须判不过，参考解答必须判得过')
+  .action(async () => {
+    process.exitCode = await evalValidateCommand();
+  });
+ev.command('show <report>')
+  .description('显示一份报告')
+  .option('-v, --verbose', '列出每一题')
+  .action(async (f: string, o: { verbose?: boolean }) => {
+    process.exitCode = await evalShowCommand(f, o);
+  });
+ev.command('compare <old> <new>')
+  .description('对比两份报告')
+  .action(async (a: string, b: string) => {
+    process.exitCode = await evalCompareCommand(a, b);
   });
 
 program

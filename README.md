@@ -9,7 +9,7 @@
 | 1 | 工程骨架与原生工具 | 完成 |
 | 2 | 首条开发闭环（模型、权限模式、指令文件、非交互输出） | 完成，已用真实模型（deepseek-flash）联调通过 |
 | 3 | 持久化与用户控制（会话记录、基线快照、diff 与撤销、恢复、两段式 Ctrl+C、交互式会话、上下文压缩与预算） | 代码完成，已通过自动化测试；交互模式和压缩尚未用真实模型联调 |
-| 4 | 可复现评测 | 未开始 |
+| 4 | 可复现评测（30 道自编题，自动判分，对比报告） | 代码和题库完成，已通过自检；真实模型跑分待你来跑 |
 | 5 | MCP | 未开始 |
 | 6 | 记忆与技能 | 未开始 |
 | 7 | RSI | 未开始 |
@@ -39,6 +39,7 @@ $env:VASTMIND_API_KEY = "你的key"
 | `vastmind run "任务"` | 执行一次任务，支持 `--output-format json\|stream-json` |
 | `vastmind resume <id>` | 恢复被中断或被预算拦住的任务 |
 | `vastmind sessions` | 列出任务 |
+| `vastmind eval run` | 评测：用固定的 30 道题考 VastMind，详见 evals/README.md |
 | `vastmind doctor` | 检查配置，并测试接口是不是真的流式输出（是接口一次性返回，还是模型在先思考） |
 | `vastmind diff [id]` / `vastmind undo [id]` | 查看或撤销一个任务的改动 |
 

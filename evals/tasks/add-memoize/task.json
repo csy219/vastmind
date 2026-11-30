@@ -1,0 +1,22 @@
+{
+  "id": "add-memoize",
+  "title": "给函数加缓存",
+  "type": "feature",
+  "split": "heldout",
+  "prompt": "新增 src/memoize.ts，导出 memoize<A, R>(fn: (arg: A) => R)，返回一个新函数，行为和 fn 一样，但按参数缓存结果：相同的参数（用 Map 的相等规则）不会再次调用 fn，哪怕返回值是 undefined 也要缓存；fn 抛出错误时不缓存，下次同样的参数还会再调用 fn；返回的函数上有一个 clear() 方法，清空所有缓存。运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

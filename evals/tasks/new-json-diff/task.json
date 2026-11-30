@@ -1,0 +1,36 @@
+{
+  "id": "new-json-diff",
+  "title": "从零写 JSON 差异比较",
+  "type": "create",
+  "split": "heldout",
+  "prompt": "项目目录是空的。请用 TypeScript 做一个 JSON 比较函数：\n1. src/diff.ts 导出 diff(a: unknown, b: unknown): Array<{ path: string; type: 'added' | 'removed' | 'changed' }>：递归比较两个 JSON 值。对象按键比较，路径用点号拼接（例如 'user.name'）；数组按下标比较，路径里下标当作键（例如 'tags.0'）。只在 b 里有是 added，只在 a 里有是 removed，值不同（类型不同也算）是 changed，相同的不输出。结果按 path 的字符串顺序排序。两个值都是原始值且不同时，path 是空字符串。\n2. test/diff.test.ts：用 node:test 写测试。\n3. package.json：\"type\": \"module\"，scripts.test 是 \"node --test\"。\n环境约定：代码由 Node 22 直接运行 .ts，只能用能直接擦除类型的语法（不要用 enum、namespace、构造函数参数属性），import 本地文件要带 .ts 后缀。最后运行 npm test 确认通过。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "隐藏测试通过",
+        "argv": [
+          "node",
+          "--test",
+          "test/diff.hidden.test.ts"
+        ]
+      }
+    ],
+    "files": {
+      "exist": [
+        "src/diff.ts",
+        "test/diff.test.ts",
+        "package.json"
+      ],
+      "contains": [
+        {
+          "path": "package.json",
+          "regex": "\"test\"\\s*:\\s*\"[^\"]*node --test"
+        }
+      ]
+    }
+  }
+}

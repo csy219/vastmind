@@ -1,0 +1,1 @@
+src/paginate.ts 第 5 行附近：循环条件写成了 i <= start + size，每页会多取一项（差一错误），应该是 i < start + size。

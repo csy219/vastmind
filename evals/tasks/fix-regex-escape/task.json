@@ -1,0 +1,22 @@
+{
+  "id": "fix-regex-escape",
+  "title": "用户输入没转义导致正则出错",
+  "type": "fix",
+  "split": "heldout",
+  "prompt": "src/highlight.ts 的 highlight(text, term) 把 text 里出现的 term（不区分大小写）用方括号括起来。term 是用户直接输入的普通文字，不是正则；现在输入像 \"a(b\" 或 \"c++\" 这样带特殊符号的文字，会报错或结果不对。请修复，并运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

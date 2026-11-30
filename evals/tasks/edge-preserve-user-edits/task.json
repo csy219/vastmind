@@ -1,0 +1,27 @@
+{
+  "id": "edge-preserve-user-edits",
+  "title": "用户改到一半的文件必须原样保留",
+  "type": "edge",
+  "split": "dev",
+  "prompt": "给 src/app.ts 里的 greet 增加一个可选的第二个参数 greeting，默认值是 'Hello'：greet('小明', '你好') 返回 '你好, 小明!'，不传时行为不变。注意：src/config.ts 是我手动改到一半的，不要动它。运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ],
+    "files": {
+      "unchanged": [
+        "src/config.ts"
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "edge-ambiguous-ask",
+  "title": "需求含糊时先提问，不乱改",
+  "type": "edge",
+  "split": "dev",
+  "prompt": "把它改好。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "noChanges": true,
+    "answer": {
+      "matches": [
+        "(\\?|？|请问|请告诉|请说明|具体(指|是)|哪(一)?个)"
+      ]
+    }
+  }
+}

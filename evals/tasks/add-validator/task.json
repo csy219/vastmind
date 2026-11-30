@@ -1,0 +1,22 @@
+{
+  "id": "add-validator",
+  "title": "写中国大陆手机号校验函数",
+  "type": "feature",
+  "split": "dev",
+  "prompt": "src/validate.ts 里已经有 isEmail。请在同一个文件里新增并导出 isPhoneCN(s: string): boolean，判断中国大陆手机号：11 位数字，以 1 开头，第二位是 3 到 9；允许前面带「+86」或「86」，号码中间允许有空格或短横线（比如 138-0013-8000、+86 138 0013 8000）；其他情况都返回 false。不要改动 isEmail。运行测试确认通过。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

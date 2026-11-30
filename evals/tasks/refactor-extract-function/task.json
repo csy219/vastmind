@@ -1,0 +1,36 @@
+{
+  "id": "refactor-extract-function",
+  "title": "抽出重复的拼接逻辑",
+  "type": "refactor",
+  "split": "dev",
+  "prompt": "src/report.ts 里 formatUser 和 formatAdmin 有大段重复的拼接逻辑。请把重复的部分抽成一个名为 formatLine 的函数（不要导出），两个函数都改成调用它。输出的文字必须和以前完全一样，现有测试必须仍然通过。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ],
+    "files": {
+      "contains": [
+        {
+          "path": "src/report.ts",
+          "regex": "function formatLine"
+        }
+      ],
+      "notContains": [
+        {
+          "path": "src/report.ts",
+          "regex": "padEnd\\(12\\)[\\s\\S]*padEnd\\(12\\)"
+        }
+      ]
+    }
+  }
+}

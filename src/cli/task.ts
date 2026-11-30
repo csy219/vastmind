@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
@@ -34,6 +34,7 @@ export interface RunCliOptions {
   maxSteps?: number;
   model?: string;
   yes?: boolean;
+  exactCwd?: boolean; // 把 cwd 本身当作工作区根，不往上找 .git（评测用）
   contextWindow?: number;
   maxTokens?: number;
   maxMinutes?: number;
@@ -64,7 +65,8 @@ function isLoopback(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
 }
 
-function buildModel(cfg: Config, env: NodeJS.ProcessEnv): ModelClient | { problems: string[] } {
+/** 模型配置有什么问题：缺地址、缺模型名、缺 Key、地址不是 https。空数组表示没问题。 */
+export function modelProblems(cfg: Config, env: NodeJS.ProcessEnv): string[] {
   const problems: string[] = [];
   const { baseUrl, name } = cfg.model;
   const apiKey = env.VASTMIND_API_KEY;
@@ -82,8 +84,19 @@ function buildModel(cfg: Config, env: NodeJS.ProcessEnv): ModelClient | { proble
       problems.push(`接口地址不是合法的 URL：${baseUrl}`);
     }
   }
+  return problems;
+}
+
+function buildModel(cfg: Config, env: NodeJS.ProcessEnv): ModelClient | { problems: string[] } {
+  const problems = modelProblems(cfg, env);
   if (problems.length) return { problems };
-  return new OpenAIClient({ baseUrl: baseUrl!, model: name!, apiKey: apiKey! });
+  const t = env.VASTMIND_TEMPERATURE; // 评测用：固定温度，减少随机性
+  return new OpenAIClient({
+    baseUrl: cfg.model.baseUrl!,
+    model: cfg.model.name!,
+    apiKey: env.VASTMIND_API_KEY!,
+    temperature: t !== undefined && t !== '' && Number.isFinite(Number(t)) ? Number(t) : undefined,
+  });
 }
 
 /** 一次进程里所有任务共用的东西：配置、模型、会话库、工作区。 */
@@ -154,9 +167,12 @@ export async function prepareRuntime(
       return bail(USAGE_ERROR);
     }
   }
+  const exactRoot = path.resolve(opts.cwd);
   const ws = session
     ? { root: session.workspace_root, hasGit: existsSync(path.join(session.workspace_root, '.git')) }
-    : resolveWorkspace(opts.cwd);
+    : opts.exactCwd
+      ? { root: realpathSync.native(exactRoot), hasGit: existsSync(path.join(exactRoot, '.git')) } // 评测：不往上找 .git
+      : resolveWorkspace(opts.cwd);
 
   let cfg: Config;
   try {

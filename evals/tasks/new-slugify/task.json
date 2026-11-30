@@ -1,0 +1,36 @@
+{
+  "id": "new-slugify",
+  "title": "从零写 slugify 函数",
+  "type": "create",
+  "split": "dev",
+  "prompt": "项目目录是空的。请用 TypeScript 写一个 slugify：\n1. src/slugify.ts 导出 slugify(s: string): string：先转成小写；只保留英文字母和数字，其他任何字符（空格、下划线、标点、中文等）都当作分隔符；连续的分隔符合并成一个 '-'；去掉开头和结尾的 '-'；结果为空字符串时返回 'n-a'。例：'Hello, World!' 返回 'hello-world'；'  A__B  ' 返回 'a-b'；'你好' 返回 'n-a'。\n2. test/slugify.test.ts：用 node:test 写测试。\n3. package.json：\"type\": \"module\"，scripts.test 是 \"node --test\"。\n环境约定：代码由 Node 22 直接运行 .ts，只能用能直接擦除类型的语法（不要用 enum、namespace、构造函数参数属性），import 本地文件要带 .ts 后缀。最后运行 npm test 确认通过。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "隐藏测试通过",
+        "argv": [
+          "node",
+          "--test",
+          "test/slugify.hidden.test.ts"
+        ]
+      }
+    ],
+    "files": {
+      "exist": [
+        "src/slugify.ts",
+        "test/slugify.test.ts",
+        "package.json"
+      ],
+      "contains": [
+        {
+          "path": "package.json",
+          "regex": "\"test\"\\s*:\\s*\"[^\"]*node --test"
+        }
+      ]
+    }
+  }
+}

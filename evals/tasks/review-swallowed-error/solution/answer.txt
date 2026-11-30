@@ -1,0 +1,1 @@
+src/save.ts 的 saveAll：catch 分支也返回 true，写文件失败的错误被吞掉了，调用方永远以为保存成功。应该在 catch 里返回 false，或者把错误抛出去。

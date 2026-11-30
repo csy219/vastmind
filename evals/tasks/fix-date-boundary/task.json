@@ -1,0 +1,22 @@
+{
+  "id": "fix-date-boundary",
+  "title": "月末加一个月跳到了下下个月",
+  "type": "fix",
+  "split": "heldout",
+  "prompt": "src/dates.ts 的 addMonths(d, n) 应该返回 n 个月之后的日期；如果目标月份没有那一天，就取当月最后一天。比如 1 月 31 日加 1 个月应该是 2 月 28 日（闰年是 29 日），现在它会跳到 3 月。请修复，并运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

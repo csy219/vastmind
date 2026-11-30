@@ -1,0 +1,22 @@
+{
+  "id": "add-retry",
+  "title": "加带等待的重试工具",
+  "type": "feature",
+  "split": "dev",
+  "prompt": "新增 src/retry.ts，导出 async function retry<T>(fn: () => Promise<T>, opts: { retries: number; delayMs: number }): Promise<T>：fn 失败（抛错或 reject）时最多再重试 retries 次，也就是总共最多调用 retries + 1 次；每次重试之前等待 delayMs 毫秒；成功就立刻返回结果；全部失败后抛出最后一次的错误。可以复用 src/sleep.ts。运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

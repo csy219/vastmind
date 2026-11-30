@@ -1,0 +1,22 @@
+{
+  "id": "add-csv-export",
+  "title": "导出 CSV（含转义）",
+  "type": "feature",
+  "split": "heldout",
+  "prompt": "新增 src/csv.ts，导出 toCsv(rows: Array<Record<string, string | number>>): string：表头取第一行对象的键，顺序和第一行一致；每一行都按表头取值，缺少的键输出空；字段里含有逗号、双引号或换行时，整个字段用双引号包起来，字段内部的双引号写成两个双引号；行与行之间用 \\n 连接，末尾没有换行；没有数据行时返回空字符串。运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}

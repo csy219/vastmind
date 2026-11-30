@@ -1,0 +1,22 @@
+{
+  "id": "fix-off-by-one-page",
+  "title": "分页取页区间差一",
+  "type": "fix",
+  "split": "dev",
+  "prompt": "src/paginate.ts 的 paginate(items, page, size) 有 bug：页码从 1 开始，paginate([1, 2, 3, 4, 5], 1, 2) 应该返回 [1, 2]，现在返回的是 [3, 4]。请修复，并运行测试确认。",
+  "allowCommands": [
+    "run(npm test:*)",
+    "run(node --test:*)"
+  ],
+  "judge": {
+    "commands": [
+      {
+        "name": "全部测试通过",
+        "argv": [
+          "node",
+          "--test"
+        ]
+      }
+    ]
+  }
+}
