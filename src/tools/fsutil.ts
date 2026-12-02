@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-export const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
+export const sha256 = (s: string | Buffer): string => createHash('sha256').update(s).digest('hex');
 
 export function atomicWrite(abs: string, content: string | Buffer): void {
   const dir = path.dirname(abs);

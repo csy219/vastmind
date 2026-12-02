@@ -88,7 +88,11 @@ const SCHEMA_V3 = `
 ALTER TABLE sessions ADD COLUMN elapsed_ms INTEGER NOT NULL DEFAULT 0;
 `;
 
-const MIGRATIONS: string[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
+const SCHEMA_V4 = `
+CREATE TABLE sandboxes (session_id TEXT PRIMARY KEY REFERENCES sessions(id), volume TEXT NOT NULL, image TEXT NOT NULL, origin TEXT NOT NULL, data TEXT NOT NULL, state TEXT NOT NULL);
+CREATE TABLE sandbox_ops (op_key TEXT PRIMARY KEY, session_id TEXT NOT NULL, container TEXT NOT NULL, state TEXT NOT NULL, data TEXT);
+`;
+const MIGRATIONS: string[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4];
 
 function migrate(db: Db): void {
   db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');

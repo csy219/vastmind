@@ -44,6 +44,7 @@ export async function planResume(
   root: string,
   fp: { fresh(): Promise<string> } | null,
   knowledge?: Knowledge,
+  sandbox?: import('../sandbox/docker.js').DockerSandbox,
 ): Promise<ResumePlan> {
   const messages = store.loadMessages(session.id, { withAncestors: true });
   const notes: string[] = [];
@@ -54,7 +55,7 @@ export async function planResume(
   // 第一遍：只检查，有活着的旧命令进程就拦住，不改任何东西
   for (const use of pending) {
     const a = byCall.get(use.id);
-    if (a && unfinished(a) && a.tool === 'run' && a.pid && pidAlive(a.pid)) {
+    if (!sandbox && a && unfinished(a) && a.tool === 'run' && a.pid && pidAlive(a.pid)) {
       blockers.push(`上次执行的命令进程 ${a.pid} 仍在运行。请先自行结束它，再恢复。`);
     }
   }
@@ -68,6 +69,10 @@ export async function planResume(
         results.push(result(use.id, '未执行：进程在这次调用开始前就中断了。请重新发起。', true));
       } else if (!unfinished(a)) {
         results.push(result(use.id, a.result_summary ?? '', a.result_status !== 'ok'));
+      } else if (sandbox && ['read','write','patch','search','run','git'].includes(a.tool)) {
+        const text='沙箱调用在中断时未确认。工作副本已保留，请先重新读取文件或核对命令产物，再决定下一步，不要盲目重复有副作用的命令。';
+        store.reconcileAction(a.id,'unknown',text);
+        results.push(result(use.id,text,true));
       } else if (KNOWLEDGE_WRITES.has(a.tool)) {
         const saved = knowledge?.operation(`${session.id}:${use.id}`);
         const text = saved ?? '知识写入结果未确认。请先查询现有条目，不能盲目重复创建；知识功能关闭时可启用后再核对。';

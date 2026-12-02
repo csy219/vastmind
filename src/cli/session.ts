@@ -8,6 +8,7 @@ import { resolveWorkspace } from '../workspace/resolve.js';
 import { Shadow } from '../workspace/shadow.js';
 import { applyUndo, planUndo } from '../workspace/undo.js';
 import { makeApprover, type Writer } from './approve.js';
+import { DockerSandbox } from '../sandbox/docker.js';
 
 export interface SessionDeps {
   home?: string;
@@ -37,6 +38,7 @@ export async function diffCommand(
   const { home, store, session } = open(deps, o.cwd, id);
   try {
     if (!session) { err.write('找不到会话\n'); return 2; }
+    if(DockerSandbox.find(store,session.id,home)){err.write(`请用 vastmind sandbox diff ${session.id}\n`);return 2;}
     if (!session.baseline_ref) { err.write('该会话没有基线快照，无法生成 diff\n'); return 2; }
     const shadow = new Shadow(session.workspace_root, home);
     const end = session.end_ref ?? (await shadow.snapshot(session.id)); // 没结束的会话用当前状态
@@ -57,6 +59,7 @@ export async function undoCommand(
   try {
     if (!session) { err.write('找不到会话\n'); return 2; }
     const baseline = session.baseline_ref;
+    if(DockerSandbox.find(store,session.id,home)){err.write(`这是沙箱会话，请用 vastmind sandbox undo ${session.id} 撤销已应用改动\n`);return 2;}
     if (!baseline) { err.write('该会话没有基线快照，无法撤销\n'); return 2; }
 
     const root = session.workspace_root;

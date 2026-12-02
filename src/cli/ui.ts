@@ -14,7 +14,7 @@ const MODE_TEXT: Record<string, string> = {
 };
 
 export function welcome(o: {
-  style: Style; version: string; workspace: string; model: string; mode: string; width: number;
+  style: Style; version: string; workspace: string; model: string; mode: string; width: number; sandbox?:boolean;
 }): string {
   const s = o.style;
   const lines = [
@@ -23,6 +23,7 @@ export function welcome(o: {
     `${s.dim('工作区')}  ${o.workspace}`,
     `${s.dim('模型  ')}  ${o.model}`,
     `${s.dim('权限  ')}  ${MODE_TEXT[o.mode] ?? o.mode}`,
+    ...(o.sandbox?['执行    Docker Linux · 断网副本 · 2CPU/2GiB']:[]),
     '',
     '直接输入你要做的事，回车开始',
     s.dim('输入 / 弹出命令菜单  ·  ? 使用指南'),

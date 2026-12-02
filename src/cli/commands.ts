@@ -1,5 +1,6 @@
 /** One catalog for help, discovery and readline completion. No model requests. */
 export const COMMANDS = [
+  {name:'sandbox',usage:'/sandbox <操作> [id]',description:'Docker 沙箱：环境、工作副本、diff、应用和清理',example:'/sandbox doctor'},
   {name:'help',usage:'/help [命令]',description:'查看全部命令或某个命令的示例',example:'/help memory'},
   {name:'memory',usage:'/memory <操作>',description:'管理长期记忆：保存偏好和项目约定',example:'/memory add "包管理器" --content "使用 pnpm"'},
   {name:'skill',usage:'/skill <操作>',description:'管理可复用技能，审核后才生效',example:'/skill add "新增命令" --file "C:\\Docs\\skill.md"'},
@@ -21,6 +22,20 @@ const ACTIONS = [
   ['purge','永久清除（需确认）'],['export','导出 Markdown'],['import','导入 Markdown'],
 ] as const;
 
+export function argumentHint(line:string):string {
+  const m=/^\/(memory|skill)\s+(\w+)(?:\s|$)/.exec(line);
+  if(!m)return '';
+  const [,kind,action]=m;
+  const noun=kind==='memory'?'记忆':'技能';
+  if(['show','remove','disable','enable','restore','purge','review','history'].includes(action!))return `直接按回车 → 显示${noun}列表 → 输入序号选择。不用填写编号。`;
+  if(action==='add')return `直接按回车 → 填写${noun}名称 → 填写内容。`;
+  if(action==='update')return `直接按回车 → 选择要修改的${noun} → 填写新内容。`;
+  if(action==='export')return `直接按回车 → 选择${noun} → 填写保存文件的位置。`;
+  if(action==='import')return '直接按回车 → 输入要导入的 Markdown 文件位置。';
+  if(action==='search')return '直接按回车 → 输入要查找的关键词。';
+  return '';
+}
+
 export function commandHelp(topic = ''): string {
   const name = topic.trim().replace(/^\//,'');
   const entry = COMMANDS.find(c => c.name === name);
@@ -31,6 +46,7 @@ export function commandHelp(topic = ''): string {
     '普通文字 = 交给模型处理的任务。行尾加 \\ 可续行，Ctrl+C 停止当前任务。\n';
   if (!entry) return `没有命令 /${name}。输入 / 或 ? 查看指南。\n`;
   let text = `${entry.usage}\n${entry.description}\n\n示例：\n  ${entry.example}\n`;
+  if(name==='sandbox') text+='\n/sandbox prepare      准备镜像（联网）\n/sandbox list         查看副本会话 ID\n/sandbox diff <id>    查看副本改动\n/sandbox deps <id>    依赖准备（需出网确认）\n/sandbox apply <id>   确认后应用到原项目\n/sandbox undo <id>    撤销已应用改动\n/sandbox stop <id>    停止容器，保留工作卷\n/sandbox clean <id>   清理该任务资源（需确认）\n\n在终端启动：vastmind --sandbox docker\n';
   if (name === 'memory' || name === 'skill') {
     const actions: ReadonlyArray<readonly [string,string]> = name === 'skill' ? [...ACTIONS,['review','查看全文并审核当前版本']] : ACTIONS;
     text += '\n操作：\n'+actions.map(([a,d])=>`  /${name} ${a.padEnd(8)} ${d}`).join('\n')+'\n';
@@ -53,6 +69,7 @@ export function completeCommand(line: string): [string[], string] {
     const words = rest.split(/\s+/);
     if (words.length === 1) {
       const values = name === 'help' ? COMMANDS.map(c=>c.name)
+        : name === 'sandbox' ? ['doctor','prepare','list','show','diff','deps','apply','undo','recover','stop','clean']
         : name === 'mode' ? ['default','acceptEdits','plan']
         : name === 'knowledge' ? ['on','off','used']
         : name === 'memory' || name === 'skill' ? [...ACTIONS.map(a=>a[0]),...(name==='skill'?['review']:[])] : [];

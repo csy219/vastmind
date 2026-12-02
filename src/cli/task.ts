@@ -25,8 +25,10 @@ import { loadConfig, type Config } from './config.js';
 import type { createRenderer, Format } from './render.js';
 import type { FriendlyRenderer } from './ui.js';
 import { Knowledge, type Used } from '../knowledge/store.js';
+import { DockerSandbox, doctor as sandboxDoctor } from '../sandbox/docker.js';
 
 export interface RunCliOptions {
+  sandbox?: string;
   knowledge?: boolean;
   cwd: string;
   outputFormat: string;
@@ -103,6 +105,7 @@ function buildModel(cfg: Config, env: NodeJS.ProcessEnv): ModelClient | { proble
 
 /** 一次进程里所有任务共用的东西：配置、模型、会话库、工作区。 */
 export interface Runtime {
+  sandboxMode?: boolean;
   knowledgeEnabled?: boolean;
   knowledge?: Knowledge;
   knowledgeUsed?: Used[];
@@ -138,6 +141,7 @@ export async function prepareRuntime(
   if (!mode.success) { err.write('--permission-mode 只能是 default、acceptEdits、plan\n'); return USAGE_ERROR; }
 
   const home = deps.home ?? os.homedir();
+  if(opts.sandbox && !['host','docker'].includes(opts.sandbox)) {err.write('--sandbox 只能是 host 或 docker\n');return USAGE_ERROR;}
   const redact = createRedactor([env.VASTMIND_API_KEY]);
   const dbFile = path.join(home, '.vastmind', 'vastmind.db');
   const tryOpen = (): Store | undefined => {
@@ -208,16 +212,25 @@ export async function prepareRuntime(
   for (const w of instructions.warnings) err.write(`警告：${w}\n`);
 
   if (!resume) store = tryOpen(); // 新任务：配置都没问题之后才开库，配置有问题时不留任何记录
+  const savedSandbox=session && store ? DockerSandbox.find(store,session.id,home) : undefined;
+  if(savedSandbox && opts.sandbox==='host') {err.write('沙箱会话不能切回 host\n');return bail(USAGE_ERROR);}
+  if(session && !savedSandbox && opts.sandbox==='docker'){err.write('已有本机会话不能切成沙箱，请新建任务\n');return bail(USAGE_ERROR);}
+  const sandboxMode=!!savedSandbox || opts.sandbox==='docker';
+  if(sandboxMode){
+    if(!store){err.write('沙箱模式需要可用的会话库\n');return bail(USAGE_ERROR);}
+    try{await sandboxDoctor();}catch(e){err.write(errMsg(e)+'\n');return bail(USAGE_ERROR);}
+  }
 
   return {
     session,
     rt: {
       env, home, out, err, redact, format: format.data as Format, cfg, model, instructions, ws,
+      sandboxMode,
       knowledgeEnabled: opts.knowledge !== false && !opts.exactCwd,
       store,
       shadow: new Shadow(ws.root, deps.home),
       lockFile: path.join(home, '.vastmind', 'locks', sha256(ws.root).slice(0, 12) + '.lock'),
-      shell: process.platform === 'win32' ? 'Windows PowerShell' : 'sh',
+      shell: sandboxMode ? 'Docker Linux /bin/sh（断网、副本、2CPU/2GiB）' : process.platform === 'win32' ? 'Windows PowerShell' : 'sh',
     },
   };
 }
@@ -273,11 +286,12 @@ async function runTaskInternal(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
     sid = store?.createSession({ workspaceRoot: ws.root, task: t.task, mode: policy.mode, parentId: t.parentId }) ?? newId();
     if (store && !t.friendly) err.write(`会话 ${sid}\n`);
     try {
+      if(rt.sandboxMode) throw new Error('Docker 副本使用独立基线，由 sandbox diff/apply 管理');
       baseline = await shadow.snapshot(sid, t.parentId); // 从上一个任务的索引起步
       store?.setBaseline(sid, baseline, ws.hasGit ? await userHead(ws.root) : null);
     } catch (e) {
-      err.write(`警告：无法建立基线快照，本次不能生成 diff 或撤销：${errMsg(e)}\n`);
-      if (policy.mode === 'acceptEdits') {
+      if(!rt.sandboxMode) err.write(`警告：无法建立基线快照，本次不能生成 diff 或撤销：${errMsg(e)}\n`);
+      if (policy.mode === 'acceptEdits' && !rt.sandboxMode) {
         policy = { ...policy, mode: 'default' }; // 浅拷贝：allow 数组仍是同一个，放行规则照样生效
         err.write('已把 acceptEdits 降为 default：没有基线时，每次写入都需要你确认\n');
       }
@@ -285,13 +299,23 @@ async function runTaskInternal(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
   }
   t.onSession?.(sid);
 
-  const fingerprint = baseline ? new Fingerprinter(shadow, sid) : undefined;
+  let sandbox:DockerSandbox|undefined;
+  if(rt.sandboxMode){
+    try{
+      sandbox=DockerSandbox.find(store!,sid,rt.home);
+      if(sandbox){await sandbox.check();await sandbox.stop();}
+      else sandbox=await DockerSandbox.create(store!,sid,ws.root,rt.home);
+      err.write(`Docker Linux 沙箱副本：${sid}，断网，2CPU/2GiB；原项目不修改。\n`);
+    }catch(e){err.write(`沙箱初始化失败：${errMsg(e)}\n`);store?.markInterrupted(sid);return {code:USAGE_ERROR,sessionId:sid};}
+  }
+
+  const fingerprint = sandbox ? {current:()=>sandbox!.fingerprint(),fresh:()=>sandbox!.fingerprint(),invalidate(){}} : baseline ? new Fingerprinter(shadow, sid) : undefined;
   const recorder = store ? createRecorder(store, sid) : undefined;
 
   // 恢复计划：核对中断时刻的现场
   let resumed: ResumePlan | undefined;
   if (t.session) {
-    resumed = await planResume(store!, t.session, ws.root, fingerprint ?? null, rt.knowledge);
+    resumed = await planResume(store!, t.session, ws.root, fingerprint ?? null, rt.knowledge,sandbox);
     for (const n of resumed.notes) err.write(`恢复：${n}\n`);
     if (resumed.blockers.length) {
       for (const b of resumed.blockers) err.write(`${b}\n`);
@@ -315,19 +339,20 @@ async function runTaskInternal(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
     model: rt.model,
     systemPrompt: buildSystemPrompt({
       workspaceRoot: ws.root, hasGit: ws.hasGit, platform: process.platform,
-      mode: policy.mode, instructions: rt.instructions, knowledgeEnabled: !!rt.knowledge,
+      mode: policy.mode, instructions: rt.instructions, knowledgeEnabled: !!rt.knowledge,sandbox:!!sandbox,
     }),
     ctx: {
       workspaceRoot: ws.root, hasGit: ws.hasGit, outputDir: cfg.outputDir,
       signal: t.signal, redact: rt.redact, lock: new WorkspaceLock(rt.lockFile, sid),
       knowledge: rt.knowledge, sessionId: sid,
+      sandbox,
     },
     policy,
     approve: t.approve,
     task: t.task,
     maxSteps: cfg.maxSteps,
     contextWindow: cfg.contextWindow,
-    budget: cfg.budget,
+    budget: sandbox ? {...cfg.budget,maxMinutes:cfg.budget.maxMinutes??30} : cfg.budget,
     pricing: cfg.pricing,
     initialElapsedMs: resumed?.elapsedMs,
     onProgress: recorder?.onProgress,
@@ -372,6 +397,7 @@ async function runTaskInternal(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
   }
 
   const sessionId = store ? sid : undefined;
+  if(sandbox) err.write(`沙箱结果：vastmind sandbox diff ${sid}\n应用到原项目：vastmind sandbox apply ${sid}\n`);
   t.friendly?.summary({ status: outcome.status, sessionId, changes });
   t.renderer.finalize(outcome, { sessionId });
   return { code: EXIT[outcome.status], outcome, sessionId };

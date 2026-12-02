@@ -15,11 +15,13 @@ import { resumeCommand, runCommand } from './run.js';
 import { diffCommand, sessionsCommand, undoCommand } from './session.js';
 import { knowledgeCommand } from './knowledge.js';
 import { Knowledge } from '../knowledge/store.js';
+import { sandboxCommand } from './sandbox.js';
 
 const collect = (v: string, prev: string[]) => [...prev, v];
 const toInt = (v: string) => Number.parseInt(v, 10);
 
 interface RunFlags {
+  sandbox?: string;
   knowledge?: boolean;
   cwd: string;
   outputFormat: string;
@@ -36,6 +38,7 @@ interface RunFlags {
 }
 
 const toOpts = (o: RunFlags) => ({
+  sandbox:o.sandbox,
   knowledge: o.knowledge,
   contextWindow: o.contextWindow,
   maxTokens: o.maxTokens,
@@ -57,6 +60,7 @@ program.name('vastmind').description('VastMind Coding Agent');
 function withRunOptions(cmd: Command): Command {
   return cmd
     .option('--cwd <dir>', '工作目录', process.cwd())
+    .option('--sandbox <backend>', 'host | docker（副本、Linux、断网）')
     .option('--output-format <fmt>', 'text | json | stream-json', 'text')
     .option('--permission-mode <mode>', 'default | acceptEdits | plan')
     .option('--allow <rule>', '允许规则，可重复，如 "run(npm test:*)"', collect, [] as string[])
@@ -235,4 +239,6 @@ for (const kind of ['memory', 'skill'] as const) {
     .action(async (args: string[]) => { process.exitCode = await knowledgeCommand(kind, args); });
 }
 
+program.command('sandbox').description('管理 Docker 沙箱副本与改动应用').argument('[args...]').allowUnknownOption().allowExcessArguments().helpOption(false)
+  .action(async(args:string[])=>{process.exitCode=await sandboxCommand(args);});
 await program.parseAsync();

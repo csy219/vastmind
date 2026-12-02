@@ -123,8 +123,9 @@ export class Knowledge {
       }, old ? 'update' : 'create', options.key);
     })();
   }
-  change(id: string, action: 'enable'|'disable'|'remove'|'restore'|'review'|'purge', revision?: number): Entry | undefined {
+  change(id: string, action: 'enable'|'disable'|'remove'|'restore'|'review'|'purge', revision?: number, key?:string): Entry | undefined {
     return this.db.transaction(() => {
+      if(key&&this.operation(key))return this.get(id);
       const old = this.get(id);
       if (revision !== undefined && revision !== old.revision) throw new Error('版本已变化，请重新查看');
       if (action === 'purge') {
@@ -142,7 +143,7 @@ export class Knowledge {
       return this.persist({ ...old, status, revision: nextRevision, updatedAt: now(),
         reviewedRevision: action === 'review' || (old.reviewedRevision === old.revision && action !== 'restore') ? nextRevision : null,
         reviewedAt: action === 'review' ? now() : old.reviewedAt,
-      }, action);
+      }, action,key);
     })();
   }
   search(kind: Kind, query: string, availableOnly = true): {entry: Entry; score: number}[] {

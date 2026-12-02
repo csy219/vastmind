@@ -13,13 +13,15 @@ export function previewRequest(req: ApprovalRequest, ctx: { workspaceRoot: strin
   const a = (typeof req.args === 'object' && req.args !== null ? req.args : {}) as Record<string, unknown>;
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   switch (req.tool) {
+    case 'memory_manage':case 'skill_manage':
+      return `${a.action==='remove'?'删除':a.action==='disable'?'停用':'启用'}${req.tool==='memory_manage'?'记忆':'技能'}：${s(a.title)}\n范围：${a.scope==='global'?'所有项目':'当前项目'}\n内容：${s(a.content)}`;
     case 'memory_save':
     case 'skill_propose':
       return `保存${req.tool === 'memory_save' ? '记忆' : '技能草稿'}（${s(a.scope) || 'project'}）\n${JSON.stringify(a,null,2)}`;
     case 'run':
       return [
         `执行命令：${clip(s(a.command), 300)}`,
-        `工作目录：${s(a.cwd) || ctx.workspaceRoot}`,
+        `工作目录：${s(a.cwd) || (ctx.shell.includes('Docker')?'/workspace（副本）':ctx.workspaceRoot)}`,
         `运行于：${ctx.shell}`,
       ].join('\n');
     case 'patch':

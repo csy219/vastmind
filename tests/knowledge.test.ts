@@ -21,6 +21,28 @@ async function sandbox(fn: (root:string,home:string,k:Knowledge)=>Promise<void>)
 }
 
 describe('knowledge', () => {
+  it('walks through add and update and permits model removal with readable approval',async()=>sandbox(async(root,home,k)=>{
+    const sink={write(_s:string){}};const answers=['代号','蓝鲸731'];
+    const deps={cwd:root,home,stdout:sink,stderr:sink,ask:async()=>answers.shift()??''};
+    expect(await knowledgeCommand('memory',['add'],deps)).toBe(0);
+    const e=k.list('memory')[0]!;
+    answers.push('1','蓝鲸732');expect(await knowledgeCommand('memory',['update'],deps)).toBe(0);
+    expect(k.get(e.id).content).toBe('蓝鲸732');
+    let preview='';const input={id:e.id,revision:k.get(e.id).revision,action:'remove'};
+    const ctx={workspaceRoot:root,hasGit:false,outputDir:home,knowledge:k,operationKey:'remove-once'};
+    const r=await executeTool('memory_manage',input,ctx,async(_reason,req)=>{preview=JSON.stringify(req?.args);return true;});
+    expect(r.ok).toBe(true);expect(preview).toContain('蓝鲸732');expect(k.get(e.id).status).toBe('deleted');
+    expect((await executeTool('memory_manage',input,ctx,async()=>true)).ok).toBe(true);
+  }));
+  it('guides missing entry arguments and allows an explicit numbered choice or exact title',async()=>sandbox(async(root,home,k)=>{
+    const e=k.save('memory',{title:'测试代号',content:'蓝鲸731'},'user');let output='';
+    const deps={cwd:root,home,stdout:{write(s:string){output+=s;}},stderr:{write(s:string){output+=s;}}};
+    expect(await knowledgeCommand('memory',['remove'],deps)).toBe(0);
+    expect(output).toContain('测试代号');expect(output).toContain('蓝鲸731');expect(k.get(e.id).status).toBe('active');
+    expect(await knowledgeCommand('memory',['show','测试代号'],deps)).toBe(0);
+    let n=0;expect(await knowledgeCommand('memory',['remove'],{...deps,ask:async()=> ++n===1?'1':'y'})).toBe(0);
+    expect(k.get(e.id).status).toBe('deleted');
+  }));
   it('injects relevant context and dynamically exposes tools only when enabled',async()=>sandbox(async(root,home,k)=>{
     k.save('memory',{title:'构建',content:'这个项目使用 pnpm'},'user');
     const model=new ScriptedModel([{calls:[{name:'memory_save',input:{title:'测试框架',content:'使用 Vitest'}}]},{text:'已保存'}]);
@@ -71,7 +93,7 @@ describe('knowledge', () => {
   it('manages Markdown export/import and revision-bound interactive review',async()=>sandbox(async(root,home,k)=>{
     let output='';const deps={cwd:root,home,stdout:{write(s:string){output+=s;}},stderr:{write(s:string){output+=s;}}};
     expect(await knowledgeCommand('memory',['add','包管理器','--content','使用 pnpm'],deps)).toBe(0);
-    const id=JSON.parse(output).id;const file=path.join(home,'export.md');
+    const id=k.list('memory')[0]!.id;const file=path.join(home,'export.md');
     expect(await knowledgeCommand('memory',['export',id,'--out',file],deps)).toBe(0);
     expect(readFileSync(file,'utf8')).toContain('使用 pnpm');
     k.change(id,'remove');expect(await knowledgeCommand('memory',['import',file],deps)).toBe(0);

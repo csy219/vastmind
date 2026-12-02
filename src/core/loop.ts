@@ -64,19 +64,23 @@ async function safe<T>(f: () => Promise<T> | undefined): Promise<T | undefined> 
 }
 
 // 修改前的检查与补全：patch 必须先读过，且自动带上读取时的哈希；覆盖已有文件同样必须先读。
-function prepare(name: string, input: unknown, tracker: ReadTracker): { input: unknown } | { error: string } {
+function prepare(name: string, input: unknown, tracker: ReadTracker, remote?:Map<string,string>): { input: unknown } | { error: string } {
   if (typeof input !== 'object' || input === null) return { input };
   const obj = input as Record<string, unknown>;
   const p = typeof obj.path === 'string' ? obj.path : undefined;
   if (!p) return { input };
 
   if (name === 'patch') {
-    const hash = tracker.expected(p);
+    const hash = remote ? remote.get(p) : tracker.expected(p);
     if (!hash) return { error: `请先用 read 读取 ${p} 再修改` };
     return { input: { ...obj, expectedFileHash: hash } }; // 以核心记录的为准，覆盖模型自己传的值
   }
-  if (name === 'write' && obj.overwrite === true && tracker.exists(p) && !tracker.expected(p)) {
+  if (!remote && name === 'write' && obj.overwrite === true && tracker.exists(p) && !tracker.expected(p)) {
     return { error: `覆盖已有文件前请先用 read 读取 ${p}` };
+  }
+  if(remote && name==='write' && obj.overwrite===true) {
+    const hash=remote.get(p);if(!hash)return {error:`覆盖前请先用 read 读取 ${p}`};
+    return {input:{...obj,expectedFileHash:hash}};
   }
   return { input };
 }
@@ -87,6 +91,7 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
   const root = o.ctx.workspaceRoot;
   const specs = toToolSpecs(o.ctx.knowledge ? [...TOOLS, ...knowledgeTools] : TOOLS, o.policy.mode);
   const tracker = new ReadTracker(root);
+  const remoteReads = o.ctx.sandbox ? new Map<string,string>() : undefined;
 
   const messages: Message[] = o.initialMessages ? [...o.initialMessages] : [];
   const push = (m: Message) => {
@@ -196,12 +201,12 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
         }
         emit({ type: 'tool_started', id: c.id, name: c.name, input: c.input });
 
-        const prep = prepare(c.name, c.input, tracker);
+        const prep = prepare(c.name, c.input, tracker,remoteReads);
         let r: ToolResult;
         if ('error' in prep) {
           r = { ok: false, status: 'error', summary: prep.error };
         } else {
-          const eff = describeEffect(c.name, prep.input, root);
+          const eff = o.ctx.sandbox ? {pre:null,expect:null,path:undefined} : describeEffect(c.name, prep.input, root);
           // 1) 先登记意图：进程在这之后任何一刻死掉，恢复时都能看到这条 running 记录
           const actionId = o.actions?.start({
             callId: c.id, tool: c.name, input: prep.input, preHash: eff.pre, expectHash: eff.expect,
@@ -238,7 +243,8 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
         const input = ('input' in prep ? prep.input : c.input) as Record<string, unknown> | null;
         const path = typeof input?.path === 'string' ? input.path : undefined;
 
-        if (r.ok && path && (c.name === 'read' || c.name === 'patch' || c.name === 'write')) tracker.record(path);
+        if (!remoteReads && r.ok && path && (c.name === 'read' || c.name === 'patch' || c.name === 'write')) tracker.record(path);
+        if(r.ok && path && r.fileHash) remoteReads?.set(path,r.fileHash);
         if (r.ok && path && (c.name === 'patch' || c.name === 'write')) {
           changed.add(path);
           lastChange = seq;

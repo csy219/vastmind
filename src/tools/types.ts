@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export interface ToolResult {
+  fileHash?: string;
   ok: boolean;
   status: 'ok' | 'error' | 'denied' | 'timeout';
   summary: string;            // 给模型和用户看的限长文本
@@ -13,6 +14,7 @@ export interface WorkspaceLockLike {
 }
 
 export interface ToolContext {
+  sandbox?: import('../sandbox/docker.js').DockerSandbox;
   workspaceRoot: string;      // 已是真实路径
   hasGit: boolean;
   outputDir: string;          // 完整输出的落盘目录

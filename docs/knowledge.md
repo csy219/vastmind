@@ -34,6 +34,12 @@ vastmind skill review <id>
 
 ## 修改与清理
 
+不需要记参数：在交互会话直接输入 `/memory add`、`/memory update`、`/memory remove`、`/skill review` 等并回车，按中文提问填写或选择。新增问标题和正文；修改先选择条目再输入新正文；删除先展示内容再确认；导入导出询问文件路径。空列表会说明当前项目范围及是否有已删除内容，不要求继续猜 ID。默认展示中文内容，脚本需要原始结构可加 `--json`。
+
+模型现在也可通过 memory_manage / skill_manage 按用户要求执行可恢复删除、停用和启用，沿用专用知识写入审批；不能永久清除或自行审核。管理搜索可包含停用条目，常规任务检索仍只使用启用且已审核的知识。
+
+条目操作支持完整 ID、唯一 ID 前缀或唯一匹配标题，例如 `/memory remove "测试代号"`。不填条目时显示用法和候选条目；交互会话可输入序号选择，回车取消。匹配多个条目时必须选择，不自动猜测。输入参数时菜单下方显示对应的参数用法。斜杠命令不是自然语言解析器；可以先 `/memory search "蓝鲸731"` 查到标题，再删除，或不加斜杠直接向模型描述需求。
+
 ```powershell
 vastmind memory update <id> --file .\memory.md --revision 1
 vastmind skill update <id> --file .\skill.md --revision 2

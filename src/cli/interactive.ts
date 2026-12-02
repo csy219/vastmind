@@ -16,6 +16,7 @@ import { knowledgeCommand, splitKnowledgeArgs } from './knowledge.js';
 import { KNOWLEDGE_WRITES } from '../knowledge/tools.js';
 import { commandHelp, commandSuggestions, completeCommand, COMMANDS } from './commands.js';
 import { attachCommandMenu } from './commandMenu.js';
+import { sandboxCommand } from './sandbox.js';
 
 function packageVersion(): string {
   try {
@@ -175,7 +176,9 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
       fr = friendly;
       const r = await runTask(rt, {
         task: text,
-        parentId: lastSid,
+        // Continue on the same sandbox volume; a fresh copy would lose prior edits.
+        session: rt.sandboxMode && lastSid ? rt.store?.getSession(lastSid) : undefined,
+        parentId: rt.sandboxMode ? undefined : lastSid,
         history,
         policy,
         signal: taskAbort.signal,
@@ -224,6 +227,7 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
       workspace: rt.ws.root,
       model: rt.cfg.model.name ?? '(未设置)',
       mode: policy.mode,
+      sandbox:rt.sandboxMode,
       width: Math.min(Math.max(columns - 2, 50), 72),
     }) + '\n',
     );
@@ -244,10 +248,11 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
         continue;
       }
 
-      if (/^\/(memory|skill)(\s|$)/.test(text)) {
+      if (/^\/(memory|skill|sandbox)(\s|$)/.test(text)) {
         try {
           const [kind, ...args] = splitKnowledgeArgs(text.slice(1));
-          await knowledgeCommand(kind as 'memory'|'skill', args, {...sessionDeps,cwd:rt.ws.root});
+          if(kind==='sandbox')await sandboxCommand(args,sessionDeps);
+          else await knowledgeCommand(kind as 'memory'|'skill', args, {...sessionDeps,cwd:rt.ws.root});
         } catch (e) { out.write(`知识命令：${e instanceof Error ? e.message : String(e)}\n`); }
         continue;
       }
@@ -305,6 +310,7 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
         case 'status':
           out.write(
             `模式：${policy.mode}\n` +
+              `执行：${rt.shell}\n`+
               `对话长度：约 ${estimateMessages(history)} tokens（窗口 ${rt.cfg.contextWindow}）\n` +
               (lastSid ? `上一个任务：${style.dim(lastSid)}\n` : '还没有任务\n'),
           );

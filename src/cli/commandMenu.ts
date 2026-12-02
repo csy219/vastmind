@@ -1,6 +1,6 @@
 import type readline from 'node:readline';
 import type { Writable } from 'node:stream';
-import { completeCommand, commandSuggestions } from './commands.js';
+import { completeCommand, commandSuggestions, argumentHint } from './commands.js';
 import { displayWidth } from './style.js';
 
 /** Overlay beneath readline's editable line. Never writes suggestions to input/history. */
@@ -24,10 +24,11 @@ export function attachCommandMenu(rl: readline.Interface, output: Writable,
     const columns = (output as {columns?:number}).columns ?? 80;
     if (rl.cursor !== rl.line.length || rl.getCursorPos().rows > 0) return;
     const [matches] = completeCommand(rl.line);
-    if (!matches.length) return;
+    const hint=argumentHint(rl.line);
+    if (!matches.length && !hint) return;
     if (rl.line !== previous) selected = 0;
     previous = rl.line;
-    selected = Math.min(selected,matches.length-1);
+    selected = Math.max(0,Math.min(selected,matches.length-1));
     const start = Math.max(0,selected-5);
     const rows = matches.slice(start,start+6).map((match,i) => {
       const description=commandSuggestions(match).trim();
@@ -35,7 +36,8 @@ export function attachCommandMenu(rl: readline.Interface, output: Writable,
       while(displayWidth(text)>columns-2) text=text.slice(0,-1);
       return start+i===selected ? `\x1b[7m${text}\x1b[27m` : text;
     });
-    rows.push('  ↑↓ 选择 · Tab 补全 · Enter 确认 · Esc 收起');
+    rows.push(matches.length?'  ↑↓ 选择 · Tab 补全 · Enter 确认 · Esc 收起':'  按 Enter，跟着提问操作；Esc 收起提示');
+    if(hint){let short=hint;while(displayWidth(short)>columns-2)short=short.slice(0,-1);rows.push(short);}
     // Reserve physical rows first so a menu at the bottom scrolls correctly.
     const cursorColumn=rl.getCursorPos().cols;
     output.write('\n'.repeat(rows.length)+`\x1b[${rows.length}A\r`+(cursorColumn?`\x1b[${cursorColumn}C`:''));
@@ -46,7 +48,7 @@ export function attachCommandMenu(rl: readline.Interface, output: Writable,
     const active=visible && enabled();
     const [matches]=completeCommand(rl.line);
     clear();
-    if (active && (key.name==='up'||key.name==='down')) {
+    if (active && matches.length && (key.name==='up'||key.name==='down')) {
       selected=(selected+(key.name==='up'?-1:1)+matches.length)%matches.length;
       draw();return;
     }
