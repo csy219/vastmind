@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="475" viewBox="0 0 1100 475" role="img" aria-labelledby="title desc">
+  <title id="title">VastMind 终端交互示意</title>
+  <desc id="desc">欢迎框展示工作区、模型和沙箱模式；输入斜杠打开中文命令菜单。此图为功能示意，不是运行截图。</desc>
+  <rect width="1100" height="475" rx="16" fill="#0c111b"/>
+  <path d="M0 44H1100" stroke="#283347"/>
+  <circle cx="25" cy="23" r="6" fill="#fb7185"/><circle cx="47" cy="23" r="6" fill="#fbbf24"/><circle cx="69" cy="23" r="6" fill="#4ade80"/>
+  <g font-family="Cascadia Code,Consolas,Microsoft YaHei,monospace" font-size="18">
+    <text x="480" y="29" fill="#8493ab" font-size="14">VastMind / Terminal</text>
+    <rect x="30" y="67" width="1036" height="179" rx="12" fill="#111b29" stroke="#344359"/>
+    <text x="52" y="101" fill="#67e8f9" font-size="23" font-weight="bold">✻ VastMind</text>
+    <text x="52" y="137" fill="#d5dfed">工作区  D:\MyProject</text>
+    <text x="52" y="168" fill="#d5dfed">模型    你配置的模型</text>
+    <text x="52" y="199" fill="#a5b4fc">执行    Docker Linux · 断网副本 · 2CPU/2GiB</text>
+    <text x="52" y="229" fill="#8ca2bc" font-size="15">直接描述任务，或输入 / 发现命令</text>
+    <text x="35" y="286" fill="#5eead4">❯ /</text>
+    <rect x="49" y="301" width="1008" height="32" rx="5" fill="#1e4054"/>
+    <text x="62" y="323" fill="#e3f7ff">❯ /memory     记住项目约定与个人偏好</text>
+    <text x="80" y="357" fill="#bccbdf">/skill      管理可复用方法，审核后生效</text>
+    <text x="80" y="389" fill="#bccbdf">/sandbox    查看副本、对比差异、确认应用</text>
+    <text x="80" y="421" fill="#bccbdf">/rsi        修改源码候选，评测后审核采用</text>
+    <text x="62" y="455" fill="#8299b5" font-size="14">↑↓ 选择 · 输入字母筛选 · Tab 补全 · Esc 收起</text>
+  </g>
+</svg>

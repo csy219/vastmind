@@ -1,44 +1,65 @@
-# VastMind
+<div align="center">
 
-面向真实代码仓库的 Coding Agent，首版是本地 CLI。架构与开发规范见 [CLI 架构定稿.md](CLI%20架构定稿.md)，修订意见见 [VastMind-架构修订清单.md](VastMind-架构修订清单.md)。
+![VastMind](docs/assets/hero.svg)
 
-当前专注独立 CLI，不接入 Aurora，MCP 已取消。已加入可选 Docker Linux 沙箱，默认仍在本机执行；RSI 默认在隔离副本修改自身允许范围内的 TypeScript 源码，经编译、配对评测、人工审核后切换程序版本。
+**在终端里理解代码、实施修改，并带着证据交付。**
 
-## 进度
+![TypeScript](https://img.shields.io/badge/TypeScript-5.5-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Node](https://img.shields.io/badge/Node.js-22.18%2B-43853D?style=flat-square&logo=nodedotjs&logoColor=white)
+![CLI](https://img.shields.io/badge/Interface-Terminal-0F172A?style=flat-square)
+![Docker](https://img.shields.io/badge/Execution-Host%20%7C%20Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Stage](https://img.shields.io/badge/Stage-Experimental-F59E0B?style=flat-square)
 
-| 步骤 | 内容 | 状态 |
-|---|---|---|
-| 1 | 工程骨架与原生工具 | 完成 |
-| 2 | 首条开发闭环（模型、权限模式、指令文件、非交互输出） | 完成，已用真实模型（deepseek-flash）联调通过 |
-| 3 | 持久化与用户控制（会话记录、基线快照、diff 与撤销、恢复、两段式 Ctrl+C、交互式会话、上下文压缩与预算） | 代码完成，已通过自动化测试；交互模式和压缩尚未用真实模型联调 |
-| 4 | 可复现评测（30 道自编题，自动判分，对比报告） | 完成框架、题库自检和真实模型全量跑分；开发集 54/54，保留集 32/36，合计 86/90（95.6%）；[基线报告与已知失败](evals/results/README.md) |
-| 5 | MCP | 已取消，不属于当前开发范围；保留编号便于追溯 |
-| 6 | 记忆与技能 | 已实现本地知识库、项目/全局记忆、技能草稿审核、任务检索、管理命令与幂等恢复；编译和 7 项局部检查通过，未做真实模型联调；[使用说明](docs/knowledge.md) |
-| 7 | RSI | 已接入源码修改、Docker 编译与候选独立执行、外部判分、审核发布与稳定启动器回滚；真实容器局部检查通过，未运行收费配对评测或采用真实候选；[使用说明](docs/rsi.md) |
-| 基础扩展 | Docker 沙箱 | 已实现副本文件工具、断网命令、工作卷恢复、diff/应用/撤销；真实 Docker 局部检查通过，详见 [沙箱说明](docs/sandbox.md) |
+[快速开始](#快速开始) · [终端体验](#终端体验) · [七个能力模块](#七个能力模块) · [沙箱](docs/sandbox.md) · [记忆与技能](docs/knowledge.md) · [源码级 RSI](docs/rsi.md)
 
-## 第 1 步包含什么
+</div>
 
-- 工作区解析与路径边界（`src/workspace/`）：处理 `..`、符号链接、目录联接、Windows 大小写。
-- 六个工具（`src/tools/`）：读、搜、写、补丁、命令、Git 只读。
-- 权限检查与统一执行入口（`src/core/`）：读搜自动允许，写和命令询问，危险命令默认拒绝。
-- 调试命令 `vastmind tool`：不经过模型，直接调用工具。
+## 一个终端，一条开发闭环
 
-命令工具在 Windows 下用 PowerShell 执行，其他系统用 sh。子进程只拿到白名单环境变量。
+VastMind 是独立运行的 CLI Coding Agent。你描述目标，它读取项目、调用工具、修改代码、运行检查，再展示结果。支持 OpenAI 兼容模型接口；任务、工具动作和检查记录保存在本机。
 
-## 使用
+<table>
+<tr>
+<td width="33%"><b>🛠️ 真正操作代码</b><br/>读取、搜索、写入、补丁、命令、Git 与任务清单。</td>
+<td width="33%"><b>⏯️ 随时停止和继续</b><br/>会话记录、工作区快照、diff、撤销与中断恢复。</td>
+<td width="33%"><b>📦 先在副本里做</b><br/>可选 Docker Linux 沙箱，确认后才应用到原项目。</td>
+</tr>
+<tr>
+<td><b>🧠 记住有用的事</b><br/>项目记忆、全局偏好、技能草稿与人工审核。</td>
+<td><b>📊 用结果说话</b><br/>固定题库、独立判分、重复运行、版本报告对比。</td>
+<td><b>🧬 尝试改进自己</b><br/>源码候选在沙箱编译和评测，审核后切换，可回滚。</td>
+</tr>
+</table>
 
-模型地址、模型名、密钥只从用户级配置、环境变量或命令行读取，仓库里的配置文件不能决定它们。Key 只从环境变量读：
+## 终端体验
 
-```powershell
-$env:VASTMIND_BASE_URL = "https://接口地址/v1"
-$env:VASTMIND_MODEL = "模型名"
-$env:VASTMIND_API_KEY = "你的key"
+![终端界面示意](docs/assets/terminal.svg)
+
+*界面为功能示意，实际内容随终端宽度、模型和配置变化。*
+
+```text
+❯ 修复分页最后一页少一条的问题，保留已有改动
+
+  读取相关代码 → 实施补丁 → 运行检查 → 展示结果与 diff
 ```
 
-以上环境变量仅设置当前 PowerShell 会话；若 Key 已保存为 Windows 用户环境变量，新终端会自动继承，无需每次输入。程序不会从项目配置读取 Key。
+| 想做什么 | 怎么操作 |
+|---|---|
+| 布置任务 | 直接输入中文需求，回车开始 |
+| 不记得命令 | 输入 `/` 立即展开菜单，继续输入字母筛选 |
+| 选择命令 | ↑↓ 选择、Tab 补全、Esc 收起 |
+| 管理知识 | `/memory add`、`/memory remove` 等回车后按提问操作 |
+| 查看说明 | `/help`、`?`，或 `/help skill` |
+| 清空当前对话 | `/clear`，保留欢迎框、长期知识和历史任务档案 |
+| 中断任务 | Ctrl+C；之后用 `vastmind resume <id>` 继续 |
 
-首次从源码安装并注册终端命令：
+指南和管理命令在本地处理，不调用模型。普通任务和 RSI 的模型阶段会产生接口用量。
+
+## 快速开始
+
+推荐 **Node.js 22.18+**，兼容当前 TypeScript 评测题库。CLI 声明最低 Node.js 20；Docker 仅在启用沙箱时需要。
+
+**① 从源码安装**
 
 ```powershell
 npm install
@@ -46,84 +67,196 @@ npm run build
 npm link
 ```
 
-在要开发的项目目录运行 `vastmind`，或指定目录：
+**② 配置模型**
+
+```powershell
+$env:VASTMIND_BASE_URL = "https://你的接口地址/v1"
+$env:VASTMIND_MODEL = "你的模型名"
+$env:VASTMIND_API_KEY = "你的 API Key"
+```
+
+上面只设置当前 PowerShell 会话。Windows 用户环境变量中已保存的值会由新终端继承。模型地址与名称也可放在用户配置 `~/.vastmind/config.json`；Key 只从环境变量读取，项目配置不能指定模型接口。
+
+**③ 在项目中开工**
 
 ```powershell
 vastmind --cwd "D:\你的项目"
 ```
 
-修改源码后执行 `npm run build`，退出旧会话并重新启动即可加载更新。评测题库需要 Node.js 22.18 或更高版本，建议直接使用符合该要求的 Node.js。
+单次任务与恢复：
 
-| 命令 | 作用 |
-|---|---|
-| `vastmind` | 交互模式：先清屏显示欢迎页，接连下任务，回答边生成边显示，Markdown 渲染成终端样式；`/help` 查看斜杠命令 |
-| `vastmind run "任务"` | 执行一次任务，支持 `--output-format json\|stream-json` |
-| `vastmind resume <id>` | 恢复被中断或被预算拦住的任务 |
-| `vastmind sessions` | 列出任务 |
-| `vastmind eval run` | 评测：用固定的 30 道题考 VastMind，详见 evals/README.md |
-| `vastmind doctor` | 检查配置，并测试接口是不是真的流式输出（是接口一次性返回，还是模型在先思考） |
-| `vastmind --sandbox docker` | 在 Docker Linux 工作副本执行，原项目不自动改变 |
-| `vastmind sandbox` | 准备镜像、查看副本、联网准备依赖、应用、撤销和清理 |
-| `vastmind rsi` | 生成工作方法候选、沙箱检查、配对评测、审核采用和回滚；先 `evaluate --dry-run` 看计划 |
-| `vastmind memory` / `vastmind skill` | 管理记忆与技能：查询、保存、版本、导入导出，技能需人工审核 |
-| `vastmind knowledge on\|off\|status` | 设置或查看当前项目持久化的知识开关；本次运行可用 `--no-knowledge` |
-| `vastmind diff [id]` / `vastmind undo [id]` | 查看或撤销一个任务的改动 |
+```powershell
+vastmind run "定位并修复测试失败，说明改动和检查结果"
+vastmind sessions
+vastmind resume <会话ID>
+```
 
-预算与窗口：`--max-steps`、`--max-tokens`、`--max-minutes`、`--max-cost`（需在用户配置里填 `pricing`）、`--context-window`（默认 64000，按你的模型调大）。
+想减少逐次确认，可用 `vastmind -y`。它自动批准常规文件与命令操作，内置拒绝规则仍有效；长期知识写入、技能审核、沙箱应用和联网依赖准备有各自的授权要求。宿主模式的命令实际在本机执行。
 
-## 终端使用提示
+## 七个能力模块
 
-- 输入 `/` 立即弹出命令菜单，继续输入字母实时筛选；↑↓ 选择、Tab 补全、Esc 收起。Enter 在命令尚未完整时先确认候选，再按 Enter 执行。
-- `/help` 或 `?` 打开文字指南；`/help memory`、`/help skill` 查看操作示例。提示与管理命令在本地处理，不调用模型。
-- `/clear` 清空当前对话和屏幕，并重新显示欢迎框、工作区、模型和提示；长期记忆与 `/sessions` 中的历史任务保留。
-- Ctrl+C 停止当前任务；需要继续时使用 `vastmind sessions` 查 ID，再运行 `vastmind resume <id>`。
+| 步骤 | 模块 | 当前交付 |
+|:---:|---|---|
+| **01** | **工程与原生工具** | 工作区识别、路径边界、读搜改、命令、Git、权限执行入口 |
+| **02** | **编码核心** | 模型适配、工具循环、项目指令、流式交互、完成检查 |
+| **03** | **会话与用户控制** | SQLite、动作回执、快照、diff、撤销、停止恢复、上下文压缩与预算 |
+| **04** | **可复现评测** | 30 道 TypeScript 自编题、开发/保留集、独立判分与对比报告 |
+| **05** | **Sandbox** | Docker 副本、默认断网、资源限制、恢复、改动应用与撤销 |
+| **06** | **Memory & Skills** | 项目/全局知识、按需检索、技能审核、版本与导入导出 |
+| **07** | **源码级 RSI** | 修改源码候选、Docker 编译与独立执行、外部评分、人工审核、发布和回滚 |
 
-## 记忆与技能快速上手
+这是实现进度，不代表所有场景已验收：沙箱与源码 RSI 已做真实容器局部检查；RSI 尚未运行完整收费配对评测或采用真实改进候选，Windows 专属行为也不能由 Linux 检查证明。长对话压缩等场景的真实模型验证仍有限。
 
-记忆保存事实和偏好，技能保存可复用方法。默认项目级，可明确选择全局：
+## 从输入到交付
+
+```mermaid
+flowchart LR
+    U[你的需求] --> CLI[终端交互]
+    CLI --> CORE[编码核心]
+    KNOW[记忆与已审核技能] --> CORE
+    CORE <--> MODEL[模型接口]
+    CORE --> TOOLS[权限与工具执行]
+    TOOLS --> HOST[本机工作区]
+    TOOLS --> BOX[Docker 独立副本]
+    HOST --> RESULT[检查结果与改动]
+    BOX --> RESULT
+    RESULT --> CLI
+    CORE <--> STORE[(会话与执行记录)]
+```
+
+沙箱中的改动需要你明确应用才写回原项目；默认 host 模式会直接修改当前工作区。断点恢复依靠已保存动作和实际文件状态，不代表能从任意命令的中间位置继续。
+
+## 05 · Sandbox：先在副本里完成
+
+```powershell
+vastmind sandbox doctor
+vastmind sandbox prepare
+vastmind --cwd "D:\你的项目" --sandbox docker -y
+```
+
+```text
+原项目 ──过滤复制──▶ 专属工作卷 ──断网执行──▶ diff
+                                              │
+                                        你确认应用
+                                              ▼
+                                            原项目
+```
+
+运行使用 Linux/sh、非 root、2 CPU / 2 GiB 内存限制，不挂载宿主项目目录、Key 或 Docker socket。准备镜像和公开 npm 依赖单独联网。没有磁盘硬配额；Docker 也不是绝对安全的恶意代码隔离环境。
+
+```powershell
+vastmind sandbox list
+vastmind sandbox diff <id>
+vastmind sandbox apply <id>
+vastmind sandbox undo <id>
+vastmind sandbox clean <id>
+```
+
+[查看沙箱使用说明与限制 →](docs/sandbox.md)
+
+## 06 · Memory & Skills：经验留给下一次
+
+**记忆保存事实，技能保存方法。** 默认按项目隔离，需要时明确选择全局。
 
 ```powershell
 vastmind memory add "回答偏好" --content "简短中文回答" --scope global
-vastmind memory add "项目约定" --content "修改 CLI 时同步更新帮助说明"
-vastmind memory list
-vastmind skill add "新增命令" --file .\skill.md --summary "新增 CLI 子命令时使用"
+vastmind memory add "项目约定" --content "修改 CLI 时同步更新帮助"
+vastmind skill add "新增命令" --file .\skill.md
 vastmind skill review <技能ID>
 ```
 
-`skill.md` 是你准备的 Markdown 步骤文件。技能添加后为草稿，用户审核当前版本后才可使用，修改后需要重新审核。模型可以提议记忆和技能草稿，不能自行审核技能。任务开始按相关性加载少量记忆及技能目录，全文按需读取。
+交互模式无需记参数：输入 `/memory add` 后填写名称与内容；输入 `/memory remove` 后选择条目并确认。修改、搜索、启停、恢复和导入导出都有引导。`/knowledge used` 查看本次使用的知识。
 
-交互中使用 `/memory`、`/skill` 查看指南，`/knowledge used` 查看本次用了哪些知识。`--yes` 和 `acceptEdits` 不自动授权长期知识写入；非交互时可显式用 `--allow memory_save` 或 `--allow skill_propose`。详见 [记忆与技能使用说明](docs/knowledge.md)。
+```text
+稳定事实 → 保存记忆 → 新任务检索
+可复用方法 → 技能草稿 → 你审核 → 按需使用
+```
 
-| 本地数据 | 默认位置 | 用途 |
-|---|---|---|
-| 会话与动作 | `~/.vastmind/vastmind.db` | 对话、工具调用、命令回执、断点恢复 |
-| 长期知识 | `~/.vastmind/knowledge.db` | 记忆、技能、版本、审核、幂等写入记录 |
-| 文件快照 | `~/.vastmind/shadow/` | diff、撤销与工作区核对 |
-| 大段输出 | `~/.vastmind/output/` | 完整工具输出，可配置位置 |
+技能变更后需要重新审核。记忆可能过时，不能替代当前代码事实或改变工具权限。
 
-数据库不可用会提示降级；断点恢复依赖已保存记录及实际文件状态，不代表能从任意命令执行到一半的位置继续。
+[查看记忆与技能说明 →](docs/knowledge.md)
 
-## 开发
+## 07 · RSI：改代码，也要拿出证据
 
-需要 Node.js 20 或更高版本。
-
-```powershell
-npm install
+```mermaid
+flowchart LR
+    GOAL[改进目标] --> COPY[冻结源码基线]
+    COPY --> EDIT[沙箱修改 TypeScript]
+    EDIT --> BUILD[编译基线与候选]
+    BUILD --> EVAL[配对评测与外部判分]
+    EVAL --> REVIEW[你审核 diff 和证据]
+    REVIEW --> RELEASE[切换程序版本]
+    RELEASE --> BACK[可回滚到上一版]
 ```
 
 ```powershell
+vastmind rsi propose "减少重复读取文件"
+vastmind rsi build <id>
+vastmind rsi evaluate <id> --dry-run
+vastmind rsi evaluate <id> --max-total-tokens 3000000
+vastmind rsi review <id>
+vastmind rsi promote <id>
+vastmind rsi rollback
+```
+
+默认源码级，修改范围受控；权限、判分器、依赖和稳定启动器不允许候选修改。候选运行没有 API Key，由本机转发模型请求。完整默认评测最多 180 次模型任务，**先看 dry-run，再决定运行**。未达标或未经审核不能采用，不自动提交推送。
+
+[查看源码级 RSI 说明 →](docs/rsi.md)
+
+## 评测基线
+
+模型 `deepseek-flash` · 版本 `a9e09db` · 30 道自编 TypeScript 题 · 每题 3 次
+
+| 集合 | 通过 / 运行 | 通过率 |
+|---|:---:|:---:|
+| 开发集 · 18 题 | **54 / 54** | **100.0%** |
+| 保留集 · 12 题 | **32 / 36** | **88.9%** |
+| 合计 | **86 / 90** | **95.6%** |
+
+该成绩属于归档版本，不是当前所有功能的最新成绩。4 次失败已保留；自编小题通过率不代表真实大型仓库成功率。
+
+[报告、配置与已知失败 →](evals/results/README.md) · [题库与评测命令 →](evals/README.md)
+
+## 数据留在哪里
+
+```text
+~/.vastmind/
+├─ config.json       用户级配置（不存 API Key）
+├─ vastmind.db       会话、消息、工具动作、命令回执、沙箱记录
+├─ knowledge.db      记忆、技能、版本与审核
+├─ shadow/           文件快照：diff 与撤销
+├─ output/           较大的工具输出（位置可配置）
+├─ evals/            评测报告与运行产物
+└─ rsi/              候选源码、编译产物、证据与发布版本
+```
+
+## 开发与文档
+
+```powershell
+npm run build
+npm run typecheck
 npm test
 ```
 
-```powershell
-npm run typecheck
-```
+修改源码后重新 build，退出旧进程再启动。全局命令由稳定 launcher 选择当前程序版本，`vastmind rsi ...` 保留可信管理与回滚入口。
 
-调试命令示例（参数较复杂时用 `@文件` 传 JSON，避开 PowerShell 的引号转义）：
+| 文档 | 内容 |
+|---|---|
+| [沙箱](docs/sandbox.md) | Docker 准备、执行、恢复、应用与清理 |
+| [记忆与技能](docs/knowledge.md) | 知识管理、审核、检索与作用域 |
+| [源码级 RSI](docs/rsi.md) | 修改范围、配对评测、版本审核与回滚 |
+| [评测题库](evals/README.md) | 固定任务、自检与报告 |
+| [架构定稿](CLI%20架构定稿.md) | 历史设计；当前范围与状态以本 README 为准 |
 
-```powershell
-npx tsx src/cli/index.ts tool search '{"glob":"src/**/*.ts"}'
-```
+<details>
+<summary>命令输出与退出码</summary>
 
-`tool` 命令的退出码：0 成功，1 出错，2 用法错误，3 被拒绝，4 超时。
-`run` 和 `resume` 的退出码：0 完成，1 出错，2 用法或配置错误，5 改了文件但未验证，6 被步数、token、时间、费用或上下文限制拦住，130 被中止。
+`vastmind run` 支持 `--output-format text|json|stream-json`。
+
+预算参数：`--max-steps`、`--max-tokens`、`--max-minutes`、`--max-cost`（需用户配置 pricing）、`--context-window`。
+
+`run` / `resume`：0 完成，1 出错，2 配置或用法错误，5 改动未验证，6 预算或上下文阻塞，130 中止。
+
+`tool`：0 成功，1 出错，2 用法错误，3 拒绝，4 超时。
+
+</details>
