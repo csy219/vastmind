@@ -25,8 +25,19 @@ vastmind eval list                       列出题目
 vastmind eval validate                   自检（不花钱）：什么都不做必须判不过，参考解答必须判得过
 vastmind eval run --split dev --repeat 3 跑开发集，每题 3 次
 vastmind eval run --task fix-sort-comparator --repeat 1   只跑一道
-vastmind eval show <报告路径>             看一份报告
-vastmind eval compare <旧报告> <新报告>    对比
+vastmind eval show <report.json路径>      看一份报告（传文件，不是结果目录）
+vastmind eval compare <旧report.json> <新report.json>    对比
+```
+
+## 已完成的真实模型基线
+
+版本 `a9e09db` 已完成全部 30 题、每题 3 次的真实模型评测：开发集 54/54（100.0%），保留集 32/36（88.9%），合计 86/90（95.6%）。框架和全量跑分已完成，保留集仍有 4 次失败，详情及归档报告见 [基线记录](results/README.md)。
+
+在仓库根目录查看归档报告：
+
+```powershell
+vastmind eval show "evals/results/20261201-032708/report.json"
+vastmind eval show "evals/results/20261201-052514/report.json" -v
 ```
 
 ## 约定
