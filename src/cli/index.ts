@@ -13,11 +13,14 @@ import {
 import { interactiveCommand } from './interactive.js';
 import { resumeCommand, runCommand } from './run.js';
 import { diffCommand, sessionsCommand, undoCommand } from './session.js';
+import { knowledgeCommand } from './knowledge.js';
+import { Knowledge } from '../knowledge/store.js';
 
 const collect = (v: string, prev: string[]) => [...prev, v];
 const toInt = (v: string) => Number.parseInt(v, 10);
 
 interface RunFlags {
+  knowledge?: boolean;
   cwd: string;
   outputFormat: string;
   permissionMode?: string;
@@ -33,6 +36,7 @@ interface RunFlags {
 }
 
 const toOpts = (o: RunFlags) => ({
+  knowledge: o.knowledge,
   contextWindow: o.contextWindow,
   maxTokens: o.maxTokens,
   maxMinutes: o.maxMinutes,
@@ -59,6 +63,7 @@ function withRunOptions(cmd: Command): Command {
     .option('--deny <rule>', '拒绝规则，可重复', collect, [] as string[])
     .option('--max-steps <n>', '模型调用次数上限', toInt)
     .option('--model <name>', '模型名')
+    .option('--no-knowledge', '本次不加载记忆、技能或知识工具')
     .option('--context-window <n>', '模型的上下文窗口（token），默认 64000', toInt)
     .option('--max-tokens <n>', '本次最多使用的 token（输入加输出）', toInt)
     .option('--max-minutes <n>', '本次最多运行多少分钟（恢复后累计）', Number.parseFloat)
@@ -208,5 +213,26 @@ program
     if (r.outputRef) console.error(`[完整输出] ${r.outputRef}`);
     process.exitCode = r.ok ? 0 : r.status === 'denied' ? 3 : r.status === 'timeout' ? 4 : 1;
   });
+
+program.command('knowledge').description('设置当前项目的知识自动使用开关')
+  .argument('[mode]', 'on | off | status', 'status')
+  .option('--cwd <dir>', '工作目录', process.cwd())
+  .action((mode: string, o: {cwd:string}) => {
+    let k: Knowledge | undefined;
+    try {
+      if (!['on','off','status'].includes(mode)) throw new Error('用法：vastmind knowledge on|off|status');
+      k = new Knowledge(resolveWorkspace(o.cwd).root);
+      if (mode !== 'status') k.setEnabled(mode === 'on');
+      console.log(`当前项目知识功能：${k.enabled() ? '开启' : '关闭'}`);
+    } catch (e) { console.error(e instanceof Error ? e.message : String(e)); process.exitCode=2; }
+    finally {k?.close();}
+  });
+
+for (const kind of ['memory', 'skill'] as const) {
+  program.command(kind).description(kind === 'memory' ? '管理项目和全局记忆' : '管理技能草稿与人工审核')
+    .argument('[args...]').allowUnknownOption().allowExcessArguments()
+    .helpOption(false)
+    .action(async (args: string[]) => { process.exitCode = await knowledgeCommand(kind, args); });
+}
 
 await program.parseAsync();

@@ -25,7 +25,8 @@ export function welcome(o: {
     `${s.dim('权限  ')}  ${MODE_TEXT[o.mode] ?? o.mode}`,
     '',
     '直接输入你要做的事，回车开始',
-    s.dim('/help 全部命令  ·  Ctrl+C 停止任务  ·  /exit 退出'),
+    s.dim('输入 / 弹出命令菜单  ·  ? 使用指南'),
+    s.dim('Ctrl+C 停止任务  ·  /exit 退出'),
   ];
   return box(lines, o.width, s) + '\n';
 }

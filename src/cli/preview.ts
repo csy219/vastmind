@@ -13,6 +13,9 @@ export function previewRequest(req: ApprovalRequest, ctx: { workspaceRoot: strin
   const a = (typeof req.args === 'object' && req.args !== null ? req.args : {}) as Record<string, unknown>;
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   switch (req.tool) {
+    case 'memory_save':
+    case 'skill_propose':
+      return `保存${req.tool === 'memory_save' ? '记忆' : '技能草稿'}（${s(a.scope) || 'project'}）\n${JSON.stringify(a,null,2)}`;
     case 'run':
       return [
         `执行命令：${clip(s(a.command), 300)}`,

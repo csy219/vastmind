@@ -12,6 +12,10 @@ import { createReplSigint } from './sigint.js';
 import { colorEnabled, createStyle, type Style } from './style.js';
 import { prepareRuntime, runTask, type RunCliOptions, type RunDeps } from './task.js';
 import { createFriendlyRenderer, welcome, type FriendlyRenderer } from './ui.js';
+import { knowledgeCommand, splitKnowledgeArgs } from './knowledge.js';
+import { KNOWLEDGE_WRITES } from '../knowledge/tools.js';
+import { commandHelp, commandSuggestions, completeCommand, COMMANDS } from './commands.js';
+import { attachCommandMenu } from './commandMenu.js';
 
 function packageVersion(): string {
   try {
@@ -26,18 +30,6 @@ export interface InteractiveDeps extends RunDeps {
   input?: Readable;   // 测试和脚本注入；不给就用真实终端
   output?: Writable;  // readline 的提示符输出
 }
-
-const HELP = `命令：
-  /help                 显示这段帮助
-  /mode [模式]          查看或切换权限模式：default | acceptEdits | plan
-  /diff [id] [--stat]   查看一个任务的改动，默认是上一个任务
-  /undo [id] [--dry-run] [--force]   撤销一个任务的改动，默认是上一个任务
-  /sessions             列出这个工作区最近的任务
-  /rules                查看本次交互里通过 a 放行的规则
-  /status               查看当前模式、上一个任务和对话长度
-  /clear                清空对话，下一个任务从头开始
-  /exit                 退出（空闲时连按两次 Ctrl+C 也可以）
-直接输入文字就是一个新任务。行尾加 \\ 可以换行继续写。任务运行时按 Ctrl+C 停止它。`;
 
 const UNDO_NOTE =
   '（说明：用户刚刚对前面的任务执行了撤销，被撤销的文件已回到那个任务开始之前的样子。请以磁盘上现在的内容为准，需要时重新读取。）';
@@ -82,6 +74,7 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
   let currentSid: string | undefined;
   let taskAbort: AbortController | undefined;
   let pendingNote = '';
+  let readingTask = false;
 
   let rl!: readline.Interface;
 
@@ -111,7 +104,12 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
     input: deps.input ?? process.stdin,
     output: deps.output ?? process.stdout,
     terminal: deps.input ? false : undefined,
+    completer: (line: string) => {
+      if (!readingTask || running) return [[],line];
+      return completeCommand(line);
+    },
   });
+  const menu = rl.terminal ? attachCommandMenu(rl,deps.output ?? process.stdout,()=>readingTask && !running) : undefined;
   rl.on('line', (line) => {
     sigint.onInput();
     if (waiter) {
@@ -143,7 +141,7 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
 
   // ---- 审批：预览 + 三选一 ----
   const approve: Approver = async (reason, req) => {
-    if (opts.yes) return true;
+    if (opts.yes && (!req || !KNOWLEDGE_WRITES.has(req.tool))) return true;
     fr?.pause(); // 先停掉转圈动画，再显示提问
     const rule = req ? suggestAllowRule(req) : undefined;
     const choices = rule ? '[y] 允许这一次  [a] 本会话内同类都允许  [n] 拒绝' : '[y] 允许这一次  [n] 拒绝';
@@ -203,7 +201,9 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
     let text = '';
     for (;;) {
       const prompt = promptFor(style, policy.mode, Boolean(text));
-      const line = await nextLine(prompt);
+      readingTask = !text;
+      let line: string | null;
+      try {line = await nextLine(prompt);} finally {readingTask = false;}
       if (line === null) return text || null;
       if (line.endsWith('\\')) {
         text += line.slice(0, -1) + '\n';
@@ -215,8 +215,9 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
 
   // 进入交互：终端里先清屏并设置窗口标题，再画欢迎页，一眼就知道进来了
   if (tty) out.write('\x1b[2J\x1b[H\x1b]0;VastMind\x07');
-  const columns = (out as { columns?: number }).columns ?? 80;
-  out.write(
+  const showWelcome = () => {
+    const columns = (out as { columns?: number }).columns ?? 80;
+    out.write(
     welcome({
       style,
       version: packageVersion(),
@@ -225,7 +226,9 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
       mode: policy.mode,
       width: Math.min(Math.max(columns - 2, 50), 72),
     }) + '\n',
-  );
+    );
+  };
+  showWelcome();
 
   try {
     for (;;) {
@@ -233,9 +236,19 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
       if (line === null) break;
       const text = line.trim();
       if (!text) continue;
+      if (text === '/' || text === '?') { out.write(commandHelp()); continue; }
+      if (text === '/memory' || text === '/skill') { out.write(commandHelp(text)); continue; }
 
       if (!text.startsWith('/')) {
         await runOne(text);
+        continue;
+      }
+
+      if (/^\/(memory|skill)(\s|$)/.test(text)) {
+        try {
+          const [kind, ...args] = splitKnowledgeArgs(text.slice(1));
+          await knowledgeCommand(kind as 'memory'|'skill', args, {...sessionDeps,cwd:rt.ws.root});
+        } catch (e) { out.write(`知识命令：${e instanceof Error ? e.message : String(e)}\n`); }
         continue;
       }
 
@@ -243,12 +256,19 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
       const flags = rest.filter((x) => x.startsWith('--'));
       const id = rest.find((x) => !x.startsWith('--')) ?? lastSid;
       switch (cmd) {
+        case 'knowledge': {
+          if (rest[0] === 'used') { out.write(JSON.stringify(rt.knowledgeUsed ?? [],null,2)+'\n'); break; }
+          if (rest[0] !== 'on' && rest[0] !== 'off') { out.write('用法：/knowledge on|off|used\n'); break; }
+          rt.knowledgeEnabled = rest[0] === 'on';
+          out.write(`本会话知识功能已${rt.knowledgeEnabled ? '开启' : '关闭'}。关闭不会清除历史中已读取的内容，需要隔离请 /clear。\n`);
+          break;
+        }
         case 'exit':
         case 'quit':
           rl.close();
           break;
         case 'help':
-          out.write(HELP + '\n');
+          out.write(commandHelp(rest[0]));
           break;
         case 'mode': {
           const m = rest[0];
@@ -293,13 +313,18 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
           history = [];
           lastSid = undefined;
           pendingNote = '';
-          out.write('已清空对话\n');
+          menu?.clear();
+          if (rl.terminal) (deps.output ?? process.stdout).write('\x1b[2J\x1b[H\x1b[3J');
+          showWelcome();
+          out.write('已清空当前对话与屏幕；历史任务仍可在 /sessions 查看。\n');
           break;
         default:
-          out.write(`未知命令 /${cmd}，输入 /help 查看\n`);
+          if (cmd && COMMANDS.some(c=>c.name.startsWith(cmd))) out.write(`命令尚未输入完整，可用 Tab 补全：\n${commandSuggestions('/'+cmd)}`);
+          else out.write(`未知命令 /${cmd}，输入 / 或 ? 查看用法\n`);
       }
     }
   } finally {
+    menu?.dispose();
     rl.close();
     rt.store?.close();
   }

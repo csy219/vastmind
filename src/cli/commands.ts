@@ -1,0 +1,80 @@
+/** One catalog for help, discovery and readline completion. No model requests. */
+export const COMMANDS = [
+  {name:'help',usage:'/help [命令]',description:'查看全部命令或某个命令的示例',example:'/help memory'},
+  {name:'memory',usage:'/memory <操作>',description:'管理长期记忆：保存偏好和项目约定',example:'/memory add "包管理器" --content "使用 pnpm"'},
+  {name:'skill',usage:'/skill <操作>',description:'管理可复用技能，审核后才生效',example:'/skill add "新增命令" --file "C:\\Docs\\skill.md"'},
+  {name:'knowledge',usage:'/knowledge on|off|used',description:'开关记忆与技能，查看本次使用记录',example:'/knowledge used'},
+  {name:'mode',usage:'/mode [default|acceptEdits|plan]',description:'查看或切换权限模式',example:'/mode plan'},
+  {name:'diff',usage:'/diff [id] [--stat]',description:'查看改动，默认上一个任务',example:'/diff --stat'},
+  {name:'undo',usage:'/undo [id] [--dry-run] [--force]',description:'撤销改动，默认上一个任务',example:'/undo --dry-run'},
+  {name:'sessions',usage:'/sessions',description:'列出当前项目最近的任务',example:'/sessions'},
+  {name:'rules',usage:'/rules',description:'查看本会话批准的权限规则',example:'/rules'},
+  {name:'status',usage:'/status',description:'查看模式、任务和对话长度',example:'/status'},
+  {name:'clear',usage:'/clear',description:'清空当前对话，长期记忆保留',example:'/clear'},
+  {name:'exit',usage:'/exit',description:'退出 VastMind',example:'/exit'},
+] as const;
+
+const ACTIONS = [
+  ['list','列出条目'],['search','按关键词查找'],['show','查看完整内容和版本'],
+  ['add','创建条目'],['update','按版本更新正文'],['history','查看历史版本'],
+  ['enable','启用'],['disable','停用'],['remove','标记删除'],['restore','恢复已删除条目'],
+  ['purge','永久清除（需确认）'],['export','导出 Markdown'],['import','导入 Markdown'],
+] as const;
+
+export function commandHelp(topic = ''): string {
+  const name = topic.trim().replace(/^\//,'');
+  const entry = COMMANDS.find(c => c.name === name);
+  if (!name) return '命令指南（本地操作，不消耗模型 tokens）\n\n' +
+    COMMANDS.map(c => `  ${c.usage}\n    ${c.description}`).join('\n') +
+    '\n\n输入 / 自动弹出菜单；继续输入字母筛选，↑↓ 选择，Tab 补全，Enter 确认，Esc 收起。\n'+
+    '输入 /help memory 或 /help skill 查看例子；? 也能打开本指南。\n'+
+    '普通文字 = 交给模型处理的任务。行尾加 \\ 可续行，Ctrl+C 停止当前任务。\n';
+  if (!entry) return `没有命令 /${name}。输入 / 或 ? 查看指南。\n`;
+  let text = `${entry.usage}\n${entry.description}\n\n示例：\n  ${entry.example}\n`;
+  if (name === 'memory' || name === 'skill') {
+    const actions: ReadonlyArray<readonly [string,string]> = name === 'skill' ? [...ACTIONS,['review','查看全文并审核当前版本']] : ACTIONS;
+    text += '\n操作：\n'+actions.map(([a,d])=>`  /${name} ${a.padEnd(8)} ${d}`).join('\n')+'\n';
+    text += `\n常用示例：\n  /${name} list\n  /${name} search "关键词"\n  /${name} show <id>\n`;
+    if (name === 'memory') text += '  /memory add "回答偏好" --content "简短中文回答" --scope global\n';
+    else text += '  /skill review <id>\n（技能先成为草稿，用户审核后才能使用。）\n';
+    text += `  /${name} update <id> --file "C:\\Docs\\note.md" --revision <当前版本>\n  /${name} --help 查看全部参数\n`;
+  }
+  return text;
+}
+
+/** Only complete known command words/options, never replace IDs, prose or file paths. */
+export function completeCommand(line: string): [string[], string] {
+  if (!line.startsWith('/')) return [[],line];
+  const match = /^\/(\w+)\s+(.*)$/.exec(line);
+  let candidates: string[];
+  if (!match) candidates = COMMANDS.map(c=>'/'+c.name);
+  else {
+    const name=match[1]!;const rest=match[2]!;
+    const words = rest.split(/\s+/);
+    if (words.length === 1) {
+      const values = name === 'help' ? COMMANDS.map(c=>c.name)
+        : name === 'mode' ? ['default','acceptEdits','plan']
+        : name === 'knowledge' ? ['on','off','used']
+        : name === 'memory' || name === 'skill' ? [...ACTIONS.map(a=>a[0]),...(name==='skill'?['review']:[])] : [];
+      candidates=values.map(v=>`/${name} ${v}`);
+    } else {
+      const last=words.at(-1)!;
+      if (!last.startsWith('--')) return [[],line];
+      const options=name==='memory'||name==='skill' ? ['--content','--file','--summary','--tags','--scope','--revision','--expires-at','--out','--help']
+        : name==='undo' ? ['--dry-run','--force'] : name==='diff' ? ['--stat'] : [];
+      const prefix=line.slice(0,line.length-last.length);
+      candidates=options.map(o=>prefix+o);
+    }
+  }
+  return [candidates.filter(c=>c.startsWith(line)),line];
+}
+
+export function commandSuggestions(line: string): string {
+  const [matches]=completeCommand(line);
+  if (!matches.length) return `没有匹配 ${line} 的命令，输入 / 查看全部。\n`;
+  return matches.map(m=>{
+    const [name,action]=m.slice(1).split(/\s+/);
+    const description=action ? (ACTIONS.find(a=>a[0]===action)?.[1] ?? (action==='review'?'查看全文并审核当前版本':'')) : COMMANDS.find(c=>c.name===name)?.description;
+    return `  ${m}${description?'  '+description:''}`;
+  }).join('\n')+'\n';
+}

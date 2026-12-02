@@ -11,6 +11,7 @@ import type { AgentEvent, CheckRecord, RunStatus, TodoItem } from './events.js';
 import { executeTool, type Approver } from './execute.js';
 import type { PermissionPolicy } from './permission.js';
 import { ReadTracker } from './readTracker.js';
+import { knowledgeTools } from '../knowledge/tools.js';
 
 export interface LoopOptions {
   model: ModelClient;
@@ -19,6 +20,7 @@ export interface LoopOptions {
   policy: PermissionPolicy;
   approve: Approver;
   task: string;                 // 新任务；恢复时是「继续」的说明
+  knowledgeContext?: string;
   maxSteps?: number;            // 模型调用次数上限，默认 40
   onEvent?: (e: AgentEvent) => void;
   onMessage?: (m: Message) => void;
@@ -83,7 +85,7 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
   const emit = o.onEvent ?? (() => {});
   const maxSteps = o.maxSteps ?? 40;
   const root = o.ctx.workspaceRoot;
-  const specs = toToolSpecs(TOOLS, o.policy.mode);
+  const specs = toToolSpecs(o.ctx.knowledge ? [...TOOLS, ...knowledgeTools] : TOOLS, o.policy.mode);
   const tracker = new ReadTracker(root);
 
   const messages: Message[] = o.initialMessages ? [...o.initialMessages] : [];
@@ -127,8 +129,9 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
     return out;
   };
 
-  push({ role: 'user', content: [{ type: 'text', text: o.task }] });
+  push({ role: 'user', content: [{ type: 'text', text: o.task }, ...(o.knowledgeContext ? [{type:'text' as const,text:'<参考知识>\n'+o.knowledgeContext+'\n</参考知识>'}] : [])] });
   emit({ type: 'run_started', workspaceRoot: root, mode: o.policy.mode });
+  if (o.ctx.knowledge) emit({type:'knowledge_used',items:o.ctx.knowledge.used});
 
   for (;;) {
     if (o.ctx.signal?.aborted) return finish('aborted', '已中止');
@@ -206,6 +209,7 @@ export async function runAgent(o: LoopOptions): Promise<RunOutcome> {
           const fpBefore = c.name === 'run' ? await safe(() => o.fingerprint?.current()) : undefined;
           const ctx: ToolContext = {
             ...o.ctx,
+            operationKey: `${o.ctx.sessionId ?? 'task'}:${c.id}`,
             onSpawn: (pid) => { if (actionId) o.actions?.setPid(actionId, pid); },
           };
 

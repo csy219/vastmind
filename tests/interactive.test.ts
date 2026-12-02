@@ -57,6 +57,14 @@ const sessionsInDb = () => {
 };
 
 describe('交互模式', () => {
+  it('命令指南和不完整命令在本地处理，不请求模型',async()=>{
+    const r=await session(['/','?','/help memory','/skill','/mem','/exit'],[]);
+    expect(r.code).toBe(0);
+    expect(r.model.requests).toHaveLength(0);
+    expect(r.out).toContain('/memory add "回答偏好"');
+    expect(r.out).toContain('/skill review <id>');
+    expect(r.out).toContain('命令尚未输入完整');
+  });
   it('没有终端又没有注入输入时拒绝进入', async () => {
     const err: string[] = [];
     const code = await interactiveCommand(

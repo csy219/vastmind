@@ -16,6 +16,7 @@ export interface CheckRecord {
 }
 
 export type AgentEvent =
+  | { type: 'knowledge_used'; items: import('../knowledge/store.js').Used[] }
   | { type: 'run_started'; workspaceRoot: string; mode: PermissionMode }
   | { type: 'text_delta'; text: string }
   | { type: 'tool_started'; id: string; name: string; input: unknown }

@@ -2,6 +2,8 @@ import type { ContentBlock, Message, Usage } from '../model/types.js';
 import type { ActionRow, SessionRow, Store } from '../storage/store.js';
 import { pidAlive } from '../workspace/lock.js';
 import { hashFile } from './effects.js';
+import type { Knowledge } from '../knowledge/store.js';
+import { KNOWLEDGE_WRITES } from '../knowledge/tools.js';
 
 export interface ResumePlan {
   messages: Message[];
@@ -41,6 +43,7 @@ export async function planResume(
   session: SessionRow,
   root: string,
   fp: { fresh(): Promise<string> } | null,
+  knowledge?: Knowledge,
 ): Promise<ResumePlan> {
   const messages = store.loadMessages(session.id, { withAncestors: true });
   const notes: string[] = [];
@@ -65,6 +68,11 @@ export async function planResume(
         results.push(result(use.id, '未执行：进程在这次调用开始前就中断了。请重新发起。', true));
       } else if (!unfinished(a)) {
         results.push(result(use.id, a.result_summary ?? '', a.result_status !== 'ok'));
+      } else if (KNOWLEDGE_WRITES.has(a.tool)) {
+        const saved = knowledge?.operation(`${session.id}:${use.id}`);
+        const text = saved ?? '知识写入结果未确认。请先查询现有条目，不能盲目重复创建；知识功能关闭时可启用后再核对。';
+        store.reconcileAction(a.id, saved ? 'done' : 'unknown', text);
+        results.push(result(use.id, text, !saved));
       } else if (a.tool === 'write' || a.tool === 'patch') {
         const p = pathOf(a);
         const cur = p ? hashFile(root, p) : null;

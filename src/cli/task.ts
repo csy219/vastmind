@@ -24,8 +24,10 @@ import type { Writer } from './approve.js';
 import { loadConfig, type Config } from './config.js';
 import type { createRenderer, Format } from './render.js';
 import type { FriendlyRenderer } from './ui.js';
+import { Knowledge, type Used } from '../knowledge/store.js';
 
 export interface RunCliOptions {
+  knowledge?: boolean;
   cwd: string;
   outputFormat: string;
   permissionMode?: string;
@@ -101,6 +103,9 @@ function buildModel(cfg: Config, env: NodeJS.ProcessEnv): ModelClient | { proble
 
 /** 一次进程里所有任务共用的东西：配置、模型、会话库、工作区。 */
 export interface Runtime {
+  knowledgeEnabled?: boolean;
+  knowledge?: Knowledge;
+  knowledgeUsed?: Used[];
   env: NodeJS.ProcessEnv;
   home: string;
   out: Writer;
@@ -208,6 +213,7 @@ export async function prepareRuntime(
     session,
     rt: {
       env, home, out, err, redact, format: format.data as Format, cfg, model, instructions, ws,
+      knowledgeEnabled: opts.knowledge !== false && !opts.exactCwd,
       store,
       shadow: new Shadow(ws.root, deps.home),
       lockFile: path.join(home, '.vastmind', 'locks', sha256(ws.root).slice(0, 12) + '.lock'),
@@ -238,6 +244,21 @@ export interface TaskResult {
 
 /** 跑一个任务：建会话与基线、恢复核对、主循环、收工快照。run、resume 和交互模式共用。 */
 export async function runTask(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
+  rt.knowledgeUsed = [];
+  if (rt.knowledgeEnabled) {
+    try {
+      rt.knowledge = new Knowledge(rt.ws.root, rt.home, rt.redact);
+      if (!rt.knowledge.enabled()) { rt.knowledge.close(); rt.knowledge = undefined; }
+    } catch (e) { rt.err.write(`警告：知识库不可用，本次使用普通编码模式：${errMsg(e)}\n`); }
+  }
+  try { return await runTaskInternal(rt, t); }
+  finally {
+    rt.knowledgeUsed = rt.knowledge?.used ?? [];
+    rt.knowledge?.close(); rt.knowledge = undefined;
+  }
+}
+
+async function runTaskInternal(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
   const { err, store, shadow, ws, cfg } = rt;
   let policy = t.policy;
   let sid: string;
@@ -270,7 +291,7 @@ export async function runTask(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
   // 恢复计划：核对中断时刻的现场
   let resumed: ResumePlan | undefined;
   if (t.session) {
-    resumed = await planResume(store!, t.session, ws.root, fingerprint ?? null);
+    resumed = await planResume(store!, t.session, ws.root, fingerprint ?? null, rt.knowledge);
     for (const n of resumed.notes) err.write(`恢复：${n}\n`);
     if (resumed.blockers.length) {
       for (const b of resumed.blockers) err.write(`${b}\n`);
@@ -279,15 +300,27 @@ export async function runTask(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
     }
   }
 
+  let knowledgeContext = '';
+  if (rt.knowledge) {
+    try {
+      knowledgeContext = rt.knowledge.context(t.task, cfg.contextWindow);
+      if (t.session) knowledgeContext = '恢复提示：历史中的知识可能已修改、停用或删除；需要时重新查询。当前任务重新检索的可用知识如下。\n' + knowledgeContext;
+    } catch (e) {
+      err.write(`警告：知识检索失败，本次关闭知识功能：${errMsg(e)}\n`);
+      rt.knowledge.close(); rt.knowledge = undefined;
+    }
+  }
   const outcome = await runAgent({
+    knowledgeContext,
     model: rt.model,
     systemPrompt: buildSystemPrompt({
       workspaceRoot: ws.root, hasGit: ws.hasGit, platform: process.platform,
-      mode: policy.mode, instructions: rt.instructions,
+      mode: policy.mode, instructions: rt.instructions, knowledgeEnabled: !!rt.knowledge,
     }),
     ctx: {
       workspaceRoot: ws.root, hasGit: ws.hasGit, outputDir: cfg.outputDir,
       signal: t.signal, redact: rt.redact, lock: new WorkspaceLock(rt.lockFile, sid),
+      knowledge: rt.knowledge, sessionId: sid,
     },
     policy,
     approve: t.approve,
@@ -307,6 +340,11 @@ export async function runTask(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
     onMessage: recorder?.onMessage,
     onStep: recorder?.onStep,
     onEvent: (e) => {
+      if (e.type === 'run_finished' && rt.knowledge) {
+        const used: import('../core/events.js').AgentEvent = {type:'knowledge_used',items:rt.knowledge.used};
+        recorder?.onEvent(used);
+        t.renderer.onEvent(used);
+      }
       t.renderer.onEvent(e);
       recorder?.onEvent(e);
     },

@@ -11,7 +11,7 @@
 | 3 | 持久化与用户控制（会话记录、基线快照、diff 与撤销、恢复、两段式 Ctrl+C、交互式会话、上下文压缩与预算） | 代码完成，已通过自动化测试；交互模式和压缩尚未用真实模型联调 |
 | 4 | 可复现评测（30 道自编题，自动判分，对比报告） | 完成框架、题库自检和真实模型全量跑分；开发集 54/54，保留集 32/36，合计 86/90（95.6%）；[基线报告与已知失败](evals/results/README.md) |
 | 5 | MCP | 未开始 |
-| 6 | 记忆与技能 | 未开始 |
+| 6 | 记忆与技能 | 已实现本地知识库、项目/全局记忆、技能草稿审核、任务检索、管理命令与幂等恢复；编译和 7 项局部检查通过，未做真实模型联调；[使用说明](docs/knowledge.md) |
 | 7 | RSI | 未开始 |
 
 ## 第 1 步包含什么
@@ -41,6 +41,8 @@ $env:VASTMIND_API_KEY = "你的key"
 | `vastmind sessions` | 列出任务 |
 | `vastmind eval run` | 评测：用固定的 30 道题考 VastMind，详见 evals/README.md |
 | `vastmind doctor` | 检查配置，并测试接口是不是真的流式输出（是接口一次性返回，还是模型在先思考） |
+| `vastmind memory` / `vastmind skill` | 管理记忆与技能：查询、保存、版本、导入导出，技能需人工审核 |
+| `vastmind knowledge on\|off\|status` | 设置或查看当前项目持久化的知识开关；本次运行可用 `--no-knowledge` |
 | `vastmind diff [id]` / `vastmind undo [id]` | 查看或撤销一个任务的改动 |
 
 预算与窗口：`--max-steps`、`--max-tokens`、`--max-minutes`、`--max-cost`（需在用户配置里填 `pricing`）、`--context-window`（默认 64000，按你的模型调大）。

@@ -1,6 +1,7 @@
 import { getTool } from '../tools/registry.js';
 import type { ToolContext, ToolResult } from '../tools/types.js';
 import { checkPermission, DEFAULT_POLICY, type PermissionPolicy } from './permission.js';
+import { KNOWLEDGE_NAMES } from '../knowledge/tools.js';
 
 export interface ApprovalRequest {
   tool: string;
@@ -20,6 +21,7 @@ export async function executeTool(
   policy: PermissionPolicy = DEFAULT_POLICY,
 ): Promise<ToolResult> {
   const tool = getTool(name);
+  if (KNOWLEDGE_NAMES.has(name) && !ctx.knowledge) return denied('知识功能未开启');
   if (!tool) return { ok: false, status: 'error', summary: `未知工具：${name}` };
 
   const parsed = tool.schema.safeParse(rawArgs);
@@ -39,7 +41,7 @@ export async function executeTool(
   try {
     const exec = () => tool.run(parsed.data, ctx);
     // 写入类和命令类工具只在执行期间持有工作区锁，读和搜索不拿锁
-    return tool.sideEffect === 'none' || !ctx.lock ? await exec() : await ctx.lock.withLock(exec);
+    return tool.sideEffect === 'none' || KNOWLEDGE_NAMES.has(name) || !ctx.lock ? await exec() : await ctx.lock.withLock(exec);
   } catch (e) {
     return { ok: false, status: 'error', summary: `工具异常：${e instanceof Error ? e.message : String(e)}` };
   }

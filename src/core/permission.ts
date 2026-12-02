@@ -1,4 +1,5 @@
 import type { SideEffect } from '../tools/types.js';
+import { KNOWLEDGE_WRITES } from '../knowledge/tools.js';
 
 export type Decision =
   | { kind: 'allow' }
@@ -81,6 +82,9 @@ export function checkPermission(
     return { kind: 'deny', reason: '计划模式只读，不允许写入或执行命令' };
   }
   if (policy.allow.some((r) => matchRule(r, req, 'allow'))) return { kind: 'allow' };
+  if (KNOWLEDGE_WRITES.has(req.tool)) {
+    return {kind:'ask',reason:'保存长期知识（请审核完整内容）：\n'+JSON.stringify(req.args,null,2)};
+  }
   if (policy.mode === 'acceptEdits' && req.sideEffect === 'write') return { kind: 'allow' };
 
   return req.tool === 'run'
