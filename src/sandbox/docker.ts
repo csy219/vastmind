@@ -108,7 +108,7 @@ export class DockerSandbox {
     if(inspect.exitCode!==0||inspect.stdout.trim()!==this.row.session_id)throw Error('卷缺失或归属不符，拒绝删除');
     await this.stop();for(const id of await this.containers())await docker(['rm','-f',id]);const r=await docker(['volume','rm',this.row.volume]);if(r.exitCode!==0)throw Error(r.stderr);this.update(this.manifest,'cleaned');
   }
-  private async execute(command:string[],request:unknown,signal?:AbortSignal,timeout=120000,network='none',key?:string):Promise<{stdout:string;stderr:string;code:number;oom:boolean;timedOut:boolean}>{
+  async execute(command:string[],request:unknown,signal?:AbortSignal,timeout=120000,network='none',key?:string):Promise<{stdout:string;stderr:string;code:number;oom:boolean;timedOut:boolean}>{
     if(signal?.aborted)throw Error('已中止');
     const name='vm-'+randomUUID();
     this.store.db.prepare('INSERT INTO sandbox_ops(op_key,session_id,container,state) VALUES (?,?,?,?)').run(key??randomUUID(),this.row.session_id,name,'creating');
@@ -173,7 +173,7 @@ export class DockerSandbox {
     await this.check();
     // Explicit user command only. Ignore project npmrc and installation scripts.
     const r=await this.execute(['--entrypoint','/bin/sh','-c',
-      'test -f package-lock.json || { echo "需要 package-lock.json"; exit 2; }; test ! -e .npmrc || { echo "拒绝项目 npmrc"; exit 2; }; npm ci --ignore-scripts --userconfig=/dev/null --globalconfig=/dev/null --registry=https://registry.npmjs.org'],undefined,undefined,600000,'bridge');
+      'test -f package-lock.json || { echo "需要 package-lock.json"; exit 2; }; test ! -e .npmrc || { echo "拒绝项目 npmrc"; exit 2; }; touch /tmp/user-npmrc /tmp/global-npmrc; npm ci --ignore-scripts --userconfig=/tmp/user-npmrc --globalconfig=/tmp/global-npmrc --registry=https://registry.npmjs.org'],undefined,undefined,600000,'bridge');
     if(r.code!==0)throw Error(cleanText(r.stderr+'\n'+r.stdout).slice(-8000));return cleanText(r.stdout).slice(-8000);
   }
   async apply(undo=false,expectedFingerprint?:string):Promise<string>{

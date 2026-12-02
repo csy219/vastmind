@@ -91,6 +91,27 @@ try {
       const r=spawnSync('git',args,{cwd:root,encoding:'utf8',timeout:30000});if(r.status!==0)throw Error('沙箱基线初始化失败：'+r.stderr);
     }
     result={summary:'副本已建立'};
+  } else if(q.op==='artifactBatch') {
+    for(const f of q.files){if(!/^dist\/[a-zA-Z0-9_./-]+\.js$/.test(f.path)||f.path.includes('..'))throw Error('非法构建产物路径');const b=Buffer.from(f.content,'base64');if(sha(b)!==f.hash)throw Error('构建产物校验失败');const dest=path.join(root,f.path);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,b);}result={summary:'产物写入完成'};
+  } else if(q.op==='artifactWrite') {
+    if(typeof q.path!=='string'||(!/^dist\/[a-zA-Z0-9_./-]+\.js$/.test(q.path)&&q.path!=='rsi-bridge.mjs')||q.path.includes('..'))throw Error('非法构建产物路径');
+    const dest=path.join(root,q.path);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,q.content);result={summary:'产物写入完成'};
+  } else if(q.op==='taskImport') {
+    fs.mkdirSync(path.join(root,'task'),{recursive:true});
+    for(const f of q.files){if(f.path.includes('..')||path.isAbsolute(f.path)||f.path.includes('\\'))throw Error('任务路径越界');const dest=path.join(root,'task',f.path);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,Buffer.from(f.content,'base64'));}result={summary:'任务副本就绪'};
+  } else if(q.op==='taskExport') {
+    const output=[];let size=0;const task=path.join(root,'task');
+    function walk(dir){for(const d of fs.readdirSync(dir,{withFileTypes:true})){
+      if(excluded.has(d.name.toLowerCase())||secret(d.name))continue;
+      const full=path.join(dir,d.name);if(!d.isFile()&&!d.isDirectory())throw Error('任务输出不支持链接');
+      if(d.isDirectory())walk(full);else{const b=fs.readFileSync(full);size+=b.length;if(b.length>20*1024*1024||size>200*1024*1024||output.length>=50000)throw Error('任务输出过大');output.push({path:path.relative(task,full),hash:sha(b),size:b.length,content:b.toString('base64')});}
+    }}walk(task);result={files:output};
+  } else if(q.op==='artifacts') {
+    const output=[];let size=0;
+    function walk(dir){for(const d of fs.readdirSync(dir,{withFileTypes:true})){
+      const full=path.join(dir,d.name);if(!d.isFile()&&!d.isDirectory())throw Error('构建产物不允许链接');
+      if(d.isDirectory())walk(full);else{const b=fs.readFileSync(full);size+=b.length;if(size>40*1024*1024||output.length>5000)throw Error('构建产物过大');output.push({path:path.relative(root,full),hash:sha(b),size:b.length,content:b.toString('base64')});}
+    }}walk(path.join(root,'dist'));result={files:output};
   } else if(q.op==='manifest')result={files:files()};
   else if(q.op==='export') result={files:files().map(f=>({...f,content:fs.readFileSync(safe(f.path)).toString('base64')}))};
   else if(q.op==='hash'){const abs=safe(q.path);result={hash:fs.existsSync(abs)?sha(fs.readFileSync(abs)):null};}

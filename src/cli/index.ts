@@ -16,6 +16,7 @@ import { diffCommand, sessionsCommand, undoCommand } from './session.js';
 import { knowledgeCommand } from './knowledge.js';
 import { Knowledge } from '../knowledge/store.js';
 import { sandboxCommand } from './sandbox.js';
+import { rsiCommand } from './rsi.js';
 
 const collect = (v: string, prev: string[]) => [...prev, v];
 const toInt = (v: string) => Number.parseInt(v, 10);
@@ -241,4 +242,6 @@ for (const kind of ['memory', 'skill'] as const) {
 
 program.command('sandbox').description('管理 Docker 沙箱副本与改动应用').argument('[args...]').allowUnknownOption().allowExcessArguments().helpOption(false)
   .action(async(args:string[])=>{process.exitCode=await sandboxCommand(args);});
+program.command('rsi').description('受控 RSI：工作方法候选、沙箱评测、审核、采用与回滚').argument('[args...]').allowUnknownOption().allowExcessArguments().helpOption(false)
+  .action(async(args:string[])=>{process.exitCode=await rsiCommand(args);});
 await program.parseAsync();

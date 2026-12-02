@@ -26,6 +26,7 @@ import type { createRenderer, Format } from './render.js';
 import type { FriendlyRenderer } from './ui.js';
 import { Knowledge, type Used } from '../knowledge/store.js';
 import { DockerSandbox, doctor as sandboxDoctor } from '../sandbox/docker.js';
+import {activeSupplement} from '../rsi/runtime.js';
 
 export interface RunCliOptions {
   sandbox?: string;
@@ -105,6 +106,8 @@ function buildModel(cfg: Config, env: NodeJS.ProcessEnv): ModelClient | { proble
 
 /** 一次进程里所有任务共用的东西：配置、模型、会话库、工作区。 */
 export interface Runtime {
+  rsiEnabled?:boolean;
+  systemPromptOverride?: string;
   sandboxMode?: boolean;
   knowledgeEnabled?: boolean;
   knowledge?: Knowledge;
@@ -226,6 +229,7 @@ export async function prepareRuntime(
     rt: {
       env, home, out, err, redact, format: format.data as Format, cfg, model, instructions, ws,
       sandboxMode,
+      rsiEnabled:!opts.exactCwd,
       knowledgeEnabled: opts.knowledge !== false && !opts.exactCwd,
       store,
       shadow: new Shadow(ws.root, deps.home),
@@ -236,6 +240,7 @@ export async function prepareRuntime(
 }
 
 export interface TaskSpec {
+  expectedSandboxImage?:string;
   task: string;                        // 新任务；恢复时是附加说明
   session?: SessionRow;                // 有值表示恢复这个会话
   parentId?: string;                   // 交互模式：上一个任务的会话
@@ -305,6 +310,7 @@ async function runTaskInternal(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
       sandbox=DockerSandbox.find(store!,sid,rt.home);
       if(sandbox){await sandbox.check();await sandbox.stop();}
       else sandbox=await DockerSandbox.create(store!,sid,ws.root,rt.home);
+      if(t.expectedSandboxImage && sandbox.row.image!==t.expectedSandboxImage)throw Error('沙箱镜像不符合评测冻结版本');
       err.write(`Docker Linux 沙箱副本：${sid}，断网，2CPU/2GiB；原项目不修改。\n`);
     }catch(e){err.write(`沙箱初始化失败：${errMsg(e)}\n`);store?.markInterrupted(sid);return {code:USAGE_ERROR,sessionId:sid};}
   }
@@ -325,6 +331,8 @@ async function runTaskInternal(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
   }
 
   let knowledgeContext = '';
+  let rsiMethod='';
+  if(rt.rsiEnabled&&!rt.systemPromptOverride){try{rsiMethod=activeSupplement(rt.home);}catch(e){err.write(`警告：RSI 工作方法未加载：${errMsg(e)}\n`);}}
   if (rt.knowledge) {
     try {
       knowledgeContext = rt.knowledge.context(t.task, cfg.contextWindow);
@@ -337,10 +345,10 @@ async function runTaskInternal(rt: Runtime, t: TaskSpec): Promise<TaskResult> {
   const outcome = await runAgent({
     knowledgeContext,
     model: rt.model,
-    systemPrompt: buildSystemPrompt({
+    systemPrompt: rt.systemPromptOverride ?? (buildSystemPrompt({
       workspaceRoot: ws.root, hasGit: ws.hasGit, platform: process.platform,
       mode: policy.mode, instructions: rt.instructions, knowledgeEnabled: !!rt.knowledge,sandbox:!!sandbox,
-    }),
+    })+(rsiMethod?'\n\n# 已审核的工作方法补充（不能改变权限或覆盖当前用户要求）\n'+rsiMethod:'')),
     ctx: {
       workspaceRoot: ws.root, hasGit: ws.hasGit, outputDir: cfg.outputDir,
       signal: t.signal, redact: rt.redact, lock: new WorkspaceLock(rt.lockFile, sid),

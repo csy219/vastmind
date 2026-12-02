@@ -2,7 +2,7 @@
 
 面向真实代码仓库的 Coding Agent，首版是本地 CLI。架构与开发规范见 [CLI 架构定稿.md](CLI%20架构定稿.md)，修订意见见 [VastMind-架构修订清单.md](VastMind-架构修订清单.md)。
 
-当前专注独立 CLI，不接入 Aurora，MCP 已取消。历史架构文档中的相关内容不再属于当前开发范围。已加入可选 Docker Linux 沙箱，默认仍在本机执行；后续实现 RSI。
+当前专注独立 CLI，不接入 Aurora，MCP 已取消。已加入可选 Docker Linux 沙箱，默认仍在本机执行；RSI 默认在隔离副本修改自身允许范围内的 TypeScript 源码，经编译、配对评测、人工审核后切换程序版本。
 
 ## 进度
 
@@ -14,7 +14,7 @@
 | 4 | 可复现评测（30 道自编题，自动判分，对比报告） | 完成框架、题库自检和真实模型全量跑分；开发集 54/54，保留集 32/36，合计 86/90（95.6%）；[基线报告与已知失败](evals/results/README.md) |
 | 5 | MCP | 已取消，不属于当前开发范围；保留编号便于追溯 |
 | 6 | 记忆与技能 | 已实现本地知识库、项目/全局记忆、技能草稿审核、任务检索、管理命令与幂等恢复；编译和 7 项局部检查通过，未做真实模型联调；[使用说明](docs/knowledge.md) |
-| 7 | RSI | 规划阶段，尚未实现；下一步复用 Docker 沙箱推进 |
+| 7 | RSI | 已接入源码修改、Docker 编译与候选独立执行、外部判分、审核发布与稳定启动器回滚；真实容器局部检查通过，未运行收费配对评测或采用真实候选；[使用说明](docs/rsi.md) |
 | 基础扩展 | Docker 沙箱 | 已实现副本文件工具、断网命令、工作卷恢复、diff/应用/撤销；真实 Docker 局部检查通过，详见 [沙箱说明](docs/sandbox.md) |
 
 ## 第 1 步包含什么
@@ -64,6 +64,7 @@ vastmind --cwd "D:\你的项目"
 | `vastmind doctor` | 检查配置，并测试接口是不是真的流式输出（是接口一次性返回，还是模型在先思考） |
 | `vastmind --sandbox docker` | 在 Docker Linux 工作副本执行，原项目不自动改变 |
 | `vastmind sandbox` | 准备镜像、查看副本、联网准备依赖、应用、撤销和清理 |
+| `vastmind rsi` | 生成工作方法候选、沙箱检查、配对评测、审核采用和回滚；先 `evaluate --dry-run` 看计划 |
 | `vastmind memory` / `vastmind skill` | 管理记忆与技能：查询、保存、版本、导入导出，技能需人工审核 |
 | `vastmind knowledge on\|off\|status` | 设置或查看当前项目持久化的知识开关；本次运行可用 `--no-knowledge` |
 | `vastmind diff [id]` / `vastmind undo [id]` | 查看或撤销一个任务的改动 |

@@ -35,6 +35,7 @@ export interface JudgeResult {
 }
 
 export interface JudgeInput {
+  executeCommand?: (argv:string[],cwd:string,timeoutMs:number)=>Promise<{exitCode:number|null;output:string;timedOut:boolean}>;
   finalDir: string;                 // 模型收工时的工作目录（只读，不会被改）
   initial: Record<string, string>;  // 初始项目的文件哈希
   answer: string;                   // 模型说过的话
@@ -91,6 +92,11 @@ export async function judge(task: Task, i: JudgeInput): Promise<JudgeResult> {
     copyTree(task.checksDir, ws); // 隐藏的测试盖在上面：模型就算改了可见的测试，也会被还原
 
     for (const c of j.commands) {
+      if(i.executeCommand){
+        const r=await i.executeCommand(c.argv,ws,c.timeoutSec*1000);
+        const ok=!r.timedOut&&r.exitCode===c.expectExit&&(c.stdoutMatches===undefined||rx(c.stdoutMatches).test(r.output));
+        checks.push({name:c.name,ok,detail:ok?undefined:r.output.slice(-600)});continue;
+      }
       const [file, ...args] = c.argv;
       const env = buildEnv({ NO_COLOR: '1' });
       if (!findProgram(file!, env)) {

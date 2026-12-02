@@ -17,6 +17,7 @@ import { KNOWLEDGE_WRITES } from '../knowledge/tools.js';
 import { commandHelp, commandSuggestions, completeCommand, COMMANDS } from './commands.js';
 import { attachCommandMenu } from './commandMenu.js';
 import { sandboxCommand } from './sandbox.js';
+import { rsiCommand } from './rsi.js';
 
 function packageVersion(): string {
   try {
@@ -248,10 +249,11 @@ export async function interactiveCommand(opts: RunCliOptions, deps: InteractiveD
         continue;
       }
 
-      if (/^\/(memory|skill|sandbox)(\s|$)/.test(text)) {
+      if (/^\/(memory|skill|sandbox|rsi)(\s|$)/.test(text)) {
         try {
           const [kind, ...args] = splitKnowledgeArgs(text.slice(1));
-          if(kind==='sandbox')await sandboxCommand(args,sessionDeps);
+          if(kind==='rsi')await rsiCommand(args,sessionDeps);
+          else if(kind==='sandbox')await sandboxCommand(args,sessionDeps);
           else await knowledgeCommand(kind as 'memory'|'skill', args, {...sessionDeps,cwd:rt.ws.root});
         } catch (e) { out.write(`知识命令：${e instanceof Error ? e.message : String(e)}\n`); }
         continue;

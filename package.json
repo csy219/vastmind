@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "bin": {
-    "vastmind": "dist/cli/index.js"
+    "vastmind": "dist/cli/launcher.js"
   },
   "scripts": {
     "dev": "tsx src/cli/index.ts",

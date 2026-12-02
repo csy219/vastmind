@@ -1,5 +1,6 @@
 /** One catalog for help, discovery and readline completion. No model requests. */
 export const COMMANDS = [
+  {name:'rsi',usage:'/rsi <操作> [任务ID]',description:'修改自身源码、沙箱编译评测、审核切换与回滚',example:'/rsi propose "减少重复读取"'},
   {name:'sandbox',usage:'/sandbox <操作> [id]',description:'Docker 沙箱：环境、工作副本、diff、应用和清理',example:'/sandbox doctor'},
   {name:'help',usage:'/help [命令]',description:'查看全部命令或某个命令的示例',example:'/help memory'},
   {name:'memory',usage:'/memory <操作>',description:'管理长期记忆：保存偏好和项目约定',example:'/memory add "包管理器" --content "使用 pnpm"'},
@@ -46,6 +47,7 @@ export function commandHelp(topic = ''): string {
     '普通文字 = 交给模型处理的任务。行尾加 \\ 可续行，Ctrl+C 停止当前任务。\n';
   if (!entry) return `没有命令 /${name}。输入 / 或 ? 查看指南。\n`;
   let text = `${entry.usage}\n${entry.description}\n\n示例：\n  ${entry.example}\n`;
+  if(name==='rsi')text+='\n/rsi propose    按提示填写源码改进目标\n/rsi list       查看候选\n/rsi build      沙箱修改源码并编译（模型及依赖联网需确认）\n/rsi evaluate   配对评测（调用模型、消耗 tokens）\n/rsi review     审核已达标的代码差异与证据\n/rsi promote    切换已审核的程序版本，重启生效\n/rsi rollback   回到上一个程序版本\n/rsi stop       停止评测\n/rsi resume     继续未完成的评测\n/rsi status     查看当前版本\n默认源码级；--prompt-only 兼容旧的提示改进。\n';
   if(name==='sandbox') text+='\n/sandbox prepare      准备镜像（联网）\n/sandbox list         查看副本会话 ID\n/sandbox diff <id>    查看副本改动\n/sandbox deps <id>    依赖准备（需出网确认）\n/sandbox apply <id>   确认后应用到原项目\n/sandbox undo <id>    撤销已应用改动\n/sandbox stop <id>    停止容器，保留工作卷\n/sandbox clean <id>   清理该任务资源（需确认）\n\n在终端启动：vastmind --sandbox docker\n';
   if (name === 'memory' || name === 'skill') {
     const actions: ReadonlyArray<readonly [string,string]> = name === 'skill' ? [...ACTIONS,['review','查看全文并审核当前版本']] : ACTIONS;
@@ -69,6 +71,7 @@ export function completeCommand(line: string): [string[], string] {
     const words = rest.split(/\s+/);
     if (words.length === 1) {
       const values = name === 'help' ? COMMANDS.map(c=>c.name)
+        : name === 'rsi' ? ['propose','list','show','build','evaluate','review','promote','status','rollback','stop','resume','discard']
         : name === 'sandbox' ? ['doctor','prepare','list','show','diff','deps','apply','undo','recover','stop','clean']
         : name === 'mode' ? ['default','acceptEdits','plan']
         : name === 'knowledge' ? ['on','off','used']

@@ -8,6 +8,10 @@ import { redactDeep } from '../storage/redact.js';
 import { copyTree, hashTree } from './fsx.js';
 import { judge, type JudgeResult } from './judge.js';
 import type { Task } from './loadTasks.js';
+import {DockerSandbox,validateFiles} from '../sandbox/docker.js';
+import {Store} from '../storage/store.js';
+import {createRedactor} from '../storage/redact.js';
+import {resolveSafe} from '../workspace/safePath.js';
 
 export const DEFAULT_GRACE_SEC = 60;
 
@@ -36,6 +40,10 @@ export interface RunRecord {
 }
 
 export interface RunnerOptions {
+  sandbox?: boolean;
+  signal?: AbortSignal;
+  systemPrompt?: string;
+  expectedImage?: string;
   resultRoot: string;                 // …/results/<运行ID>
   realHome: string;                   // 用户真实的 home，只用来抄模型设置
   env: NodeJS.ProcessEnv;
@@ -117,6 +125,7 @@ export async function runOne(task: Task, repeat: number, o: RunnerOptions): Prom
       allow: task.allowCommands, deny: [],
       maxSteps: task.limits.maxSteps, maxTokens: task.limits.maxTokens, maxMinutes: task.limits.maxMinutes,
       model: o.modelName,
+      sandbox:o.sandbox?'docker':undefined,
     },
     { env, home: homeDir, model: o.modelFactory?.(), stdout: sink, stderr: sink, interactive: false },
   );
@@ -124,6 +133,8 @@ export async function runOne(task: Task, repeat: number, o: RunnerOptions): Prom
     return save({ ...record, error: log.join('').trim() || '无法准备运行环境' });
   }
   const { rt } = prepared;
+  rt.systemPromptOverride=o.systemPrompt;
+  rt.knowledgeEnabled=false;
   redactText = rt.redact;
 
   // 2) 事件落盘（脱敏）；评测里没有人批准，不在白名单里的命令一律拒绝并记下
@@ -139,6 +150,8 @@ export async function runOne(task: Task, repeat: number, o: RunnerOptions): Prom
 
   // 3) 跑，带墙钟计时器：预算只在调用模型之前检查，管不到一次卡死的调用
   const ac = new AbortController();
+  const abort=()=>ac.abort();o.signal?.addEventListener('abort',abort,{once:true});
+  if(o.signal?.aborted)ac.abort();
   let timedOut = false;
   const wallMs = (task.limits.maxMinutes * 60 + (o.graceSec ?? DEFAULT_GRACE_SEC)) * 1000;
   const timer = setTimeout(() => {
@@ -151,12 +164,14 @@ export async function runOne(task: Task, repeat: number, o: RunnerOptions): Prom
     const r = await runTask(rt, {
       task: task.prompt, policy: rt.cfg.permissions, signal: ac.signal, approve,
       renderer: { onEvent, finalize: () => {} },
+      expectedSandboxImage:o.expectedImage,
     });
     outcome = r.outcome;
   } catch (e) {
     exception = errMsg(e);
   } finally {
     clearTimeout(timer);
+    o.signal?.removeEventListener('abort',abort);
     rt.store?.close();
   }
 
@@ -166,9 +181,31 @@ export async function runOne(task: Task, repeat: number, o: RunnerOptions): Prom
   if (outcome && outcome.status !== 'error') {
     writeFileSync(path.join(runDir, 'messages.json'), JSON.stringify(redactDeep(outcome.messages, rt.redact)));
     try {
+      if(o.sandbox){
+        const db=Store.open(path.join(homeDir,'.vastmind','vastmind.db'),createRedactor());
+        try{
+          const sid=db.listSessions()[0]?.id;if(!sid)throw Error('沙箱执行未生成会话');
+          const sb=DockerSandbox.find(db,sid,homeDir);if(!sb)throw Error('执行缺少沙箱');
+          const files=validateFiles((await sb.rpc({op:'export'})).files,true);
+          // Destination is a disposable filtered workspace, never the user's project.
+          rmSync(wsDir,{recursive:true,force:true});mkdirSync(wsDir,{recursive:true});
+          for(const f of files){const abs=resolveSafe(wsDir,f.path);mkdirSync(path.dirname(abs),{recursive:true});writeFileSync(abs,Buffer.from(f.content!,'base64'));}
+          await sb.clean();
+        }finally{db.close();}
+      }
       jr = await judge(task, {
         finalDir: wsDir, initial, answer: assistantText(outcome.messages),
         agentStatus: outcome.status, scratchDir: path.join(runDir, 'judge'),
+        executeCommand:o.sandbox?async(argv,cwd,timeoutMs)=>{
+          const db=Store.open(path.join(homeDir,'.vastmind','judge.db'),createRedactor());let sb:DockerSandbox|undefined;
+          try{
+            const sid=db.createSession({workspaceRoot:cwd,task:'trusted judge',mode:'default'});
+            sb=await DockerSandbox.create(db,sid,cwd,homeDir);
+            const quote=(s:string)=>"'"+s.replace(/'/g,"'\\''")+"'";
+            const r=await sb.tool('run',{command:argv.map(quote).join(' '),timeoutMs},{workspaceRoot:cwd,hasGit:false,outputDir:runDir,signal:o.signal});
+            return {exitCode:r.exitCode??null,output:r.summary,timedOut:r.status==='timeout'};
+          }finally{if(sb)await sb.clean();db.close();}
+        }:undefined,
       });
       judgeError = jr.error;
     } catch (e) {
